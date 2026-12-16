@@ -10,7 +10,8 @@ from . import core
 
 ACTIONS = ['keep', 'relink', 'unlink', 'create']
 FIELDS = ['id', 'action', 'new_qid', 'label', 'lang', 'description', 'source_url', 'dup_check', 'note', 'reviewer',
-          'suggested_by', 'created_at']   # suggested_by: model whose proposal the reviewer accepted
+          'suggested_by', 'blind', 'created_at']
+# suggested_by: model whose proposal the reviewer accepted; blind: '1' if suggestions were hidden while deciding
 API = 'https://www.wikidata.org/w/api.php'
 PAGE = Path(__file__).with_name('static') / 'index.html'
 _lock = threading.Lock()   # ponytail: one lock per process; a database when several servers share one directory

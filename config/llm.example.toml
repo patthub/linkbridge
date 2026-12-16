@@ -11,6 +11,8 @@ model = "llama3.1"
 # provider = "llamacpp"
 # base_url = "http://127.0.0.1:8080/v1"
 # model = "gemma-4-E2B-it"
+# [llm.extra]                 # extra request fields for this server; here: Gemma's thinking off (faster, fewer tokens)
+# chat_template_kwargs = { enable_thinking = false }
 
 # Hugging Face Inference Providers (token in HF_TOKEN)
 # provider = "huggingface"
