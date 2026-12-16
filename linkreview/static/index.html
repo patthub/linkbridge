@@ -23,7 +23,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { display: grid; grid-template-rows: auto auto auto 1fr; height: 100dvh; overflow: hidden;
+body { display: grid; grid-template-rows: auto auto 1fr; height: 100dvh; overflow: hidden;
   background: var(--ground); color: var(--ink); font: 14px/1.45 var(--font); font-variant-numeric: tabular-nums; }
 a { color: var(--act); }
 :focus-visible { outline: 2px solid var(--act); outline-offset: 1px; }
@@ -33,20 +33,18 @@ input, select, textarea { border: 1px solid var(--line); border-radius: 2px; bac
 /* top bar */
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.6rem; padding: .55rem 1rem; background: var(--surface); border-bottom: 1px solid var(--line); }
 .bar h1 { font-size: 1rem; font-weight: 600; margin: 0; }
-.bar h1 span { font-weight: 400; color: var(--ink-2); margin-left: .4rem; }
+.bar h1 #dataset { font-weight: 400; color: var(--ink-2); margin-left: .4rem; }
 .bar .spacer { flex: 1; }
 .bar label { color: var(--ink-2); display: inline-flex; align-items: center; gap: .35rem; }
 .bar #reviewer { width: 10rem; }
 .bar nav { display: flex; gap: .9rem; color: var(--ink-2); }
 
 /* filters, read as a sentence */
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .55rem 1rem; color: var(--ink-2); }
+.filters { border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .55rem 1rem; color: var(--ink-2); }
 .filters select, .filters input { color: var(--ink); }
-.filters #q { width: 16rem; }
+.filters #q { width: 19rem; }
 .filters #count { margin-left: auto; }
 
-/* worklist strip: one mark per entity in the current list */
-#strip { display: block; width: 100%; height: 16px; cursor: pointer; background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 
 /* worklist table */
 #work { overflow: auto; min-height: 0; background: var(--surface); }
@@ -80,9 +78,8 @@ table.cmp { width: 100%; border-collapse: collapse; table-layout: fixed; backgro
 .cmp thead th { color: var(--ink-2); font-weight: 500; border-bottom: 1px solid var(--line); }
 .cmp tbody th { color: var(--ink-2); font-weight: 400; width: 30%; }
 .cmp tr.differs td { background: var(--bad-tint); }
-.cmp tr.differs th::after { content: " differs"; color: var(--bad); }
+.flag-bad { color: var(--bad); } .flag-warn { color: var(--warn); }
 .cmp tr.absent td.wd { background: var(--add-tint); }
-.cmp tr.absent th::after { content: " missing in Wikidata"; color: var(--warn); }
 .cmp .none { color: var(--ink-2); }
 
 .side { display: grid; gap: .9rem; align-content: start; }
@@ -145,36 +142,84 @@ button:disabled { opacity: .55; cursor: default; }
 </head>
 <body>
 <header class="bar">
-  <h1>Link review<span id="dataset"></span></h1>
+  <h1><span data-t>Link review</span><span id="dataset"></span></h1>
   <span class="spacer"></span>
-  <label>Reviewer <input id="reviewer" autocomplete="name"></label>
-  <label><input type="checkbox" id="show-sugg"> Show suggestions</label>
-  <nav aria-label="Export">Export
-    <a href="api/export/decisions.csv">decisions</a>
-    <a href="api/export/link_fixes.csv">link changes</a>
+  <label><span data-t>Reviewer</span> <input id="reviewer" autocomplete="name"></label>
+  <label><input type="checkbox" id="show-sugg"> <span data-t>Show suggestions</span></label>
+  <select id="ui-lang" aria-label="Interface language"><option value="en">English</option><option value="pl">Polski</option></select>
+  <nav aria-label="Export"><span data-t>Export</span>
+    <a href="api/export/decisions.csv" data-t>decisions</a>
+    <a href="api/export/link_fixes.csv" data-t>link changes</a>
     <a href="api/export/quickstatements.txt">QuickStatements</a>
   </nav>
 </header>
 <div class="filters">
-  Show
+  <span data-t>Show</span>
   <select id="f-status" aria-label="Status"></select>
   <select id="f-type" aria-label="Type"></select>
   <select id="f-dec" aria-label="Decision">
-    <option value="">decided or not</option><option value="open">not decided yet</option><option value="done">decided</option>
+    <option value="" data-t>decided or not</option><option value="open" data-t>not decided yet</option><option value="done" data-t>decided</option>
   </select>
   <input type="search" id="q" placeholder="Filter by name, QID or identifier" aria-label="Filter">
   <span id="count"></span>
 </div>
-<canvas id="strip" aria-label="Entities in the list; dark marks are decided" role="img"></canvas>
 <main id="work">
   <table class="list">
     <colgroup><col class="c-status"><col class="c-name"><col class="c-linked"><col class="c-isa"><col class="c-dec"></colgroup>
-    <thead><tr><th>Status</th><th>Name in your data</th><th class="c-linked">Linked to</th><th class="c-isa">Which Wikidata says is</th><th>Decision</th></tr></thead>
-    <tbody id="rows"><tr class="empty-row"><td colspan="5">Loading results.</td></tr></tbody>
+    <thead><tr><th data-t>Status</th><th data-t>Name in your data</th><th class="c-linked" data-t>Linked to</th><th class="c-isa" data-t>Which Wikidata says is</th><th data-t>Decision</th></tr></thead>
+    <tbody id="rows"><tr class="empty-row"><td colspan="5" data-t>Loading results.</td></tr></tbody>
   </table>
 </main>
 
 <script>
+// interface language: English strings are the keys; PL holds the Polish text
+const PL = {
+  'Link review': 'Przegląd powiązań', 'Reviewer': 'Recenzent', 'Show suggestions': 'Pokaż propozycje', 'Interface language': 'Język interfejsu',
+  'Export': 'Eksport', 'decisions': 'decyzje', 'link changes': 'zmiany powiązań', 'Show': 'Pokaż', 'Status': 'Status', 'Type': 'Typ',
+  'Decision': 'Decyzja', 'Filter': 'Filtr', 'decided or not': 'z decyzją i bez', 'not decided yet': 'bez decyzji', 'decided': 'z decyzją',
+  'Filter by name, QID or identifier': 'Filtruj po nazwie, QID lub identyfikatorze',
+  'Name in your data': 'Nazwa w danych', 'Linked to': 'Powiązano z', 'Which Wikidata says is': 'Według Wikidaty to', 'Loading results.': 'Wczytywanie wyników.',
+  'Invalid QID': 'Błędny QID', 'Item missing': 'Brak elementu', 'Wrong type': 'Zły typ', 'Conflicting data': 'Sprzeczne dane',
+  'Redirect': 'Przekierowanie', 'Name differs': 'Inna nazwa', 'Not linked': 'Bez powiązania', 'No issues': 'Bez problemów',
+  'Keep link': 'Zachowaj powiązanie', 'Change link': 'Zmień powiązanie', 'Remove link': 'Usuń powiązanie', 'Create item': 'Utwórz element',
+  'Leave unlinked': 'Pozostaw bez powiązania', 'Add link': 'Dodaj powiązanie',
+  'rule: same identifier': 'reguła: ten sam identyfikator', 'rule: same name and year': 'reguła: ta sama nazwa i rok', 'rule: nothing found': 'reguła: brak kandydatów',
+  'The results could not be loaded. Check that the server is running.': 'Nie udało się wczytać wyników. Serwer może nie działać.',
+  'entities that need review ({n})': 'encje do przeglądu ({n})', 'all entities ({n})': 'wszystkie encje ({n})',
+  'of any type': 'dowolnego typu', 'of type {t}': 'typu: {t}', 'periodical': 'czasopismo', 'person': 'osoba',
+  'suggested: {q}': 'propozycja: {q}', 'none fits': 'żaden nie pasuje', 'open': 'bez decyzji', '{n} shown, {m} decided': '{n} na liście, {m} z decyzją',
+  'none': 'brak', 'redirects to {q}': 'przekierowuje do {q}', 'deleted or missing': 'usunięty lub nie istnieje', 'deleted or does not exist': 'usunięty lub nie istnieje',
+  'not a QID': 'to nie jest QID', 'No entity matches these filters.': 'Żadna encja nie spełnia tych warunków.',
+  'Linked item': 'Powiązany element', 'Name': 'Nazwa', 'and {n} other labels': 'i inne etykiety: {n}', 'Is a': 'Typ', 'no class': 'brak klasy',
+  'Other identifiers': 'Inne identyfikatory', 'differs': 'różnica', 'missing in Wikidata': 'brak w Wikidacie',
+  'start year': 'rok powstania', 'birth year': 'rok urodzenia', 'death year': 'rok śmierci',
+  'Suggestion': 'Propozycja', 'No suggestion: {e}': 'Brak propozycji: {e}',
+  'None of the candidates is this entity. Create an item.': 'Żaden z kandydatów nie jest tą encją. Propozycja: utworzyć element.',
+  'The current link is correct: {x}.': 'Obecne powiązanie jest poprawne: {x}.', 'Link to {x}.': 'Powiązać z {x}.',
+  '{who}, confidence {n}%': '{who}, pewność {n}%', '{n} candidates considered': 'rozważeni kandydaci: {n}', 'other type': 'inny typ',
+  'Use this suggestion': 'Przyjmij propozycję', 'Open record': 'Otwórz rekord', 'Field': 'Pole', 'Your data': 'Dane źródłowe',
+  'Saved {d}{by}: {a}.': 'Zapisano {d}{by}: {a}.', ' by {r}': ' przez {r}', 'Use {q}': 'Użyj {q}', 'Search Wikidata': 'Szukaj w Wikidacie',
+  'Search': 'Szukaj', 'Label': 'Etykieta', 'Language': 'Język', 'Description': 'Opis', 'Source URL, used as reference': 'URL źródła (przypis)',
+  'Note': 'Uwaga', 'Save decision': 'Zapisz decyzję', 'saves': 'zapisuje', 'move': 'nawigacja',
+  'no description': 'brak opisu', 'has {id}': 'ma {id}', 'is a {t}': 'typ: {t}', 'current link': 'obecne powiązanie',
+  'Searching Wikidata.': 'Wyszukiwanie w Wikidacie.', 'No items found. Try another spelling, or create an item.': 'Nie znaleziono elementów. Można spróbować innej pisowni albo utworzyć element.',
+  'Use': 'Użyj', 'Enter a QID, or choose one from the search.': 'Wymagany QID: wpisany albo wybrany z wyszukiwania.',
+  'A new item needs a label and a source URL.': 'Nowy element wymaga etykiety i URL źródła.', 'Checking Wikidata for duplicates.': 'Sprawdzanie duplikatów w Wikidacie.',
+  '{n} existing items match the label or identifiers. Link to one of them, or confirm that none is the same {t}.':
+    'Istniejące elementy zgodne z etykietą lub identyfikatorami: {n}. Należy powiązać z jednym z nich albo potwierdzić, że żaden nie jest tą encją.',
+  'Link to this item': 'Powiąż z tym elementem', 'None of these is the same {t}': 'Żaden z nich nie jest tą encją',
+  'Confirm the duplicate check, or link to an existing item.': 'Wymagane potwierdzenie sprawdzenia duplikatów albo powiązanie z istniejącym elementem.'
+};
+const LANG = localStorage.getItem('linkreview-lang') || (navigator.language.startsWith('pl') ? 'pl' : 'en');
+const t = (s, v = {}) => ((LANG === 'pl' && PL[s]) || s).replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m);
+const lower1 = s => s[0].toLowerCase() + s.slice(1);
+document.documentElement.lang = LANG;
+document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.textContent));
+document.querySelectorAll('[aria-label]').forEach(e => e.ariaLabel = t(e.ariaLabel));
+document.querySelectorAll('[placeholder]').forEach(e => e.placeholder = t(e.placeholder));
+document.querySelector('#ui-lang').value = LANG;
+document.querySelector('#ui-lang').onchange = e => { localStorage.setItem('linkreview-lang', e.target.value); location.reload(); };
+
 const STATUS = {
   invalid: 'Invalid QID', missing: 'Item missing', wrong_type: 'Wrong type', conflict: 'Conflicting data',
   redirect: 'Redirect', name_mismatch: 'Name differs', unlinked: 'Not linked', ok: 'No issues'
@@ -188,7 +233,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const wdLink = q => `<a href="https://www.wikidata.org/wiki/${esc(q)}" target="_blank" rel="noopener">${esc(q)}</a>`;
 const today = () => new Date().toISOString().slice(0, 10);
 const cleanId = v => String(v).replace(/\s+/g, '').toUpperCase();
-const actionLabel = (r, a) => r.qid ? ACTION[a] : ({ keep: 'Leave unlinked', relink: 'Add link' }[a] || ACTION[a]);
+const actionLabel = (r, a) => t(r.qid ? ACTION[a] : ({ keep: 'Leave unlinked', relink: 'Add link' }[a] || ACTION[a]));
 
 let D, current = null, view = [];
 const reviewer = $('#reviewer');
@@ -202,27 +247,26 @@ const proposal = id => showSugg.checked ? D.proposals[id] : null;
 
 async function load() {
   const r = await fetch('api/data');
-  if (!r.ok) { $('#rows').innerHTML = '<tr class="empty-row"><td colspan="5">The results could not be loaded. Check that the server is running.</td></tr>'; return; }
+  if (!r.ok) { $('#rows').innerHTML = '<tr class="empty-row"><td colspan="5">' + t('The results could not be loaded. Check that the server is running.') + '</td></tr>'; return; }
   D = await r.json();
   $('#dataset').textContent = D.dataset;
-  document.title = `Link review: ${D.dataset}`;
+  document.title = `${t('Link review')}: ${D.dataset}`;
   const by = {};
   D.results.forEach(r => by[r.status] = (by[r.status] || 0) + 1);
   const open = D.results.filter(r => r.status !== 'ok').length;
-  $('#f-status').innerHTML = `<option value="issues">entities that need review (${open})</option><option value="">all entities (${D.results.length})</option>` +
-    Object.keys(STATUS).filter(s => by[s]).map(s => `<option value="${s}">${STATUS[s].toLowerCase()} (${by[s]})</option>`).join('');
+  $('#f-status').innerHTML = `<option value="issues">${t('entities that need review ({n})', { n: open })}</option><option value="">${t('all entities ({n})', { n: D.results.length })}</option>` +
+    Object.keys(STATUS).filter(s => by[s]).map(s => `<option value="${s}">${lower1(t(STATUS[s]))} (${by[s]})</option>`).join('');
   const types = [...new Set(D.results.map(r => r.type))];
-  $('#f-type').innerHTML = '<option value="">of any type</option>' + types.map(t => `<option value="${esc(t)}">of type ${esc(t)}</option>`).join('');
+  $('#f-type').innerHTML = `<option value="">${t('of any type')}</option>` + types.map(x => `<option value="${esc(x)}">${t('of type {t}', { t: esc(t(x)) })}</option>`).join('');
   $('#f-type').hidden = types.length < 2;
   for (const id of ['#q', '#f-status', '#f-type', '#f-dec']) $(id).addEventListener('input', () => render());
-  new ResizeObserver(drawStrip).observe($('#strip'));
   render();
 }
 
 function matches(r) {
-  const s = $('#f-status').value, t = $('#f-type').value, d = $('#f-dec').value, dec = D.decisions[r.id];
+  const s = $('#f-status').value, ty = $('#f-type').value, d = $('#f-dec').value, dec = D.decisions[r.id];
   if (s === 'issues' ? r.status === 'ok' : s && r.status !== s) return false;
-  if (t && r.type !== t) return false;
+  if (ty && r.type !== ty) return false;
   if (d === 'open' ? dec : d === 'done' && !dec) return false;
   const words = $('#q').value.toLowerCase().split(/\s+/).filter(Boolean);
   const hay = [r.id, r.name, r.qid, r.wd_label, r.classes, ...Object.values(r.input.ids), dec?.new_qid].join(' ').toLowerCase();
@@ -232,8 +276,8 @@ function matches(r) {
 function decisionCell(r) {
   const d = D.decisions[r.id], p = proposal(r.id);
   if (d) return `<span class="dec-done">${esc(actionLabel(r, d.action))}${d.new_qid ? ' ' + esc(d.new_qid) : ''}</span>`;
-  if (p && !p.error) return `<span class="muted">suggested: ${p.qid === 'NONE' ? 'none fits' : esc(p.qid)}</span>`;
-  return '<span class="muted">open</span>';
+  if (p && !p.error) return `<span class="muted">${t('suggested: {q}', { q: p.qid === 'NONE' ? t('none fits') : esc(p.qid) })}</span>`;
+  return `<span class="muted">${t('open')}</span>`;
 }
 
 function render() {
@@ -241,37 +285,20 @@ function render() {
   view = D.results.filter(matches).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.name.localeCompare(b.name));
   if (!view.some(r => r.id === current)) current = view[0]?.id ?? null;
   const done = view.filter(r => D.decisions[r.id]).length;
-  $('#count').textContent = `${view.length} shown, ${done} decided`;
+  $('#count').textContent = t('{n} shown, {m} decided', { n: view.length, m: done });
   $('#rows').innerHTML = view.map(r => {
-    const linked = r.qid ? `${esc(r.qid)} <span class="muted">${esc(r.wd_label)}</span>` : '<span class="muted">none</span>';
-    const isa = r.status === 'redirect' ? `redirects to ${esc(r.redirect_to)}` : r.status === 'missing' ? 'deleted or missing' : esc(r.classes);
+    const linked = r.qid ? `${esc(r.qid)} <span class="muted">${esc(r.wd_label)}</span>` : `<span class="muted">${t('none')}</span>`;
+    const isa = r.status === 'redirect' ? t('redirects to {q}', { q: esc(r.redirect_to) }) : r.status === 'missing' ? t('deleted or missing') : esc(r.classes);
     return `<tr class="row ${r.id === current ? 'current' : ''}" data-id="${esc(r.id)}" tabindex="-1">
-      <td><span class="st ${TONE[r.status] || ''}">${STATUS[r.status]}</span></td>
+      <td><span class="st ${TONE[r.status] || ''}">${t(STATUS[r.status])}</span></td>
       <td title="${esc(r.name)}">${esc(r.name)}</td>
       <td class="c-linked">${linked}</td>
       <td class="c-isa">${isa}</td>
       <td>${decisionCell(r)}</td></tr>` + (r.id === current ? `<tr class="drawer"><td colspan="5">${drawer(r)}</td></tr>` : '');
-  }).join('') || '<tr class="empty-row"><td colspan="5">No entity matches these filters.</td></tr>';
-  drawStrip();
+  }).join('') || `<tr class="empty-row"><td colspan="5">${t('No entity matches these filters.')}</td></tr>`;
   if (current) bind(view.find(r => r.id === current));
 }
 
-function drawStrip() {
-  const c = $('#strip'), w = c.clientWidth, h = c.clientHeight, dpr = devicePixelRatio || 1;
-  c.width = w * dpr; c.height = h * dpr;
-  const g = c.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
-  if (!D || !view.length) return;
-  const step = w / view.length, mark = Math.max(1, step - (step >= 4 ? 1 : 0));
-  view.forEach((r, i) => {
-    const cur = r.id === current;
-    g.fillStyle = cur ? '#0b5c78' : D.decisions[r.id] ? '#2b3036' : '#c9cfd5';
-    g.fillRect(Math.floor(i * step), cur ? 0 : 3, Math.max(mark, cur ? 3 : 1), cur ? h : h - 6);
-  });
-}
-$('#strip').addEventListener('click', e => {
-  const i = Math.floor(e.offsetX / ($('#strip').clientWidth / view.length));
-  if (view[i]) select(view[i].id);
-});
 
 function select(id) {
   current = id;
@@ -285,8 +312,8 @@ $('#rows').addEventListener('click', e => {
 });
 
 document.addEventListener('keydown', e => {
-  const t = e.target instanceof Element ? e.target : document.body;
-  if (!D || t.closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const el = e.target instanceof Element ? e.target : document.body;
+  if (!D || el.closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
   const i = view.findIndex(r => r.id === current);
   if (e.key === '/') { e.preventDefault(); $('#q').focus(); }
   else if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); if (view[i + 1]) select(view[i + 1].id); }
@@ -295,7 +322,7 @@ document.addEventListener('keydown', e => {
     const radio = document.querySelector(`.drawer [name=action][value=${ACTIONS[+e.key - 1]}]`);
     if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change')); }
   }
-  else if (e.key === 'Enter' && !t.closest('button, a, summary')) { e.preventDefault(); document.querySelector('.drawer form')?.requestSubmit(); }
+  else if (e.key === 'Enter' && !el.closest('button, a, summary')) { e.preventDefault(); document.querySelector('.drawer form')?.requestSubmit(); }
 });
 
 function rows(r) {
@@ -303,15 +330,15 @@ function rows(r) {
   const T = D.types[r.type], wd = r.wd || {}, out = [];
   const issue = k => r.issues.includes(k + ':');
   let state = '';
-  if (r.status === 'redirect') state = `redirects to ${wdLink(r.redirect_to)}`;
-  if (r.status === 'missing') state = 'deleted or does not exist';
-  if (r.status === 'invalid') state = 'not a QID';
-  out.push(['Linked item', r.qid ? (r.status === 'invalid' ? esc(r.qid) : wdLink(r.qid)) : '', state || esc(r.wd_label), state ? 'differs' : '']);
+  if (r.status === 'redirect') state = t('redirects to {q}', { q: wdLink(r.redirect_to) });
+  if (r.status === 'missing') state = t('deleted or does not exist');
+  if (r.status === 'invalid') state = t('not a QID');
+  out.push([t('Linked item'), r.qid ? (r.status === 'invalid' ? esc(r.qid) : wdLink(r.qid)) : '', state || esc(r.wd_label), state ? 'differs' : '']);
   if (!r.qid || ['invalid', 'missing', 'redirect'].includes(r.status)) return out;
   const others = (wd.labels || []).filter(l => l !== r.wd_label);
-  out.push(['Name', esc(r.name), esc(r.wd_label) + (others.length ? ` <span class="none" title="${esc(others.join('\n'))}">and ${others.length} other labels</span>` : ''),
+  out.push([t('Name'), esc(r.name), esc(r.wd_label) + (others.length ? ` <span class="none" title="${esc(others.join('\n'))}">${t('and {n} other labels', { n: others.length })}</span>` : ''),
     issue('name_mismatch') ? 'differs' : '']);
-  out.push(['Is a', esc(r.type), esc(r.classes) || '<span class="none">no class</span>', issue('wrong_type') ? 'differs' : '']);
+  out.push([t('Is a'), esc(t(r.type)), esc(r.classes) || `<span class="none">${t('no class')}</span>`, issue('wrong_type') ? 'differs' : '']);
   const onlyWd = [];
   for (const c of T.identifiers) {
     const mine = r.input.ids[c], theirs = (wd.ids || {})[c] || [];
@@ -323,9 +350,9 @@ function rows(r) {
     const mine = r.input.years[c], theirs = (wd.years || {})[c] || [];
     if (!mine && !theirs.length) continue;
     const kind = mine && theirs.length && theirs.every(y => Math.abs(+mine - y) > 1) ? 'differs' : '';
-    out.push([`${c.replace('_', ' ')} (${pid})`, esc(mine || ''), esc(theirs.join(', ')), kind]);
+    out.push([`${t(c.replace('_', ' '))} (${pid})`, esc(mine || ''), esc(theirs.join(', ')), kind]);
   }
-  if (onlyWd.length) out.push(['Other identifiers', '', `<span class="none">${esc(onlyWd.join(', '))}</span>`, '']);
+  if (onlyWd.length) out.push([t('Other identifiers'), '', `<span class="none">${esc(onlyWd.join(', '))}</span>`, '']);
   return out;
 }
 
@@ -349,18 +376,18 @@ function acceptAs(r, p) {
 
 function suggestion(r, p) {
   if (!p) return '';
-  const who = esc(RULE[p.model] || p.model.replace(/^llm:/, ''));
-  if (p.error) return `<section class="sugg"><h3>Suggestion <span>${who}</span></h3><p>No suggestion: ${esc(p.error)}</p></section>`;
+  const who = esc(RULE[p.model] ? t(RULE[p.model]) : p.model.replace(/^llm:/, ''));
+  if (p.error) return `<section class="sugg"><h3>${t('Suggestion')} <span>${who}</span></h3><p>${t('No suggestion: {e}', { e: esc(p.error) })}</p></section>`;
   const a = acceptAs(r, p), c = p.candidates.find(c => c.qid === p.qid) || {};
-  const what = p.qid === 'NONE' ? 'None of the candidates is this entity. Create an item.'
-    : a.action === 'keep' ? `The current link is correct: ${esc(p.label)} ${wdLink(p.qid)}.`
-    : `Link to ${esc(p.label)} ${wdLink(p.qid)}${c.description ? ', ' + esc(c.description) : ''}.`;
-  return `<section class="sugg" aria-label="Suggestion">
-    <h3>Suggestion <span>${who}, confidence ${Math.round(p.confidence * 100)}%</span></h3>
+  const what = p.qid === 'NONE' ? t('None of the candidates is this entity. Create an item.')
+    : a.action === 'keep' ? t('The current link is correct: {x}.', { x: `${esc(p.label)} ${wdLink(p.qid)}` })
+    : t('Link to {x}.', { x: `${esc(p.label)} ${wdLink(p.qid)}${c.description ? ', ' + esc(c.description) : ''}` });
+  return `<section class="sugg" aria-label="${t('Suggestion')}">
+    <h3>${t('Suggestion')} <span>${t('{who}, confidence {n}%', { who, n: Math.round(p.confidence * 100) })}</span></h3>
     <p>${what}</p>${p.evidence ? `<p class="muted">${esc(p.evidence)}</p>` : ''}
-    ${p.candidates.length ? `<details><summary>${p.candidates.length} candidates considered</summary><ul>${p.candidates.map(c =>
-      `<li>${wdLink(c.qid)} ${esc(c.label)}${c.description ? ', ' + esc(c.description) : ''}${c.fits === false ? ' (other type)' : ''}</li>`).join('')}</ul></details>` : ''}
-    <button type="button" data-accept>Use this suggestion</button>
+    ${p.candidates.length ? `<details><summary>${t('{n} candidates considered', { n: p.candidates.length })}</summary><ul>${p.candidates.map(c =>
+      `<li>${wdLink(c.qid)} ${esc(c.label)}${c.description ? ', ' + esc(c.description) : ''}${c.fits === false ? ` (${t('other type')})` : ''}</li>`).join('')}</ul></details>` : ''}
+    <button type="button" data-accept>${t('Use this suggestion')}</button>
   </section>`;
 }
 
@@ -370,47 +397,49 @@ function drawer(r) {
   return `<div class="drawer-in">
   <div>
     <h2>${esc(r.name)}</h2>
-    <div class="meta"><span>${esc(r.type)}</span><span>${esc(r.id)}</span>
-      ${r.input.record_url ? `<a href="${esc(r.input.record_url)}" target="_blank" rel="noopener">Open record</a>` : ''}</div>
+    <div class="meta"><span>${esc(t(r.type))}</span><span>${esc(r.id)}</span>
+      ${r.input.record_url ? `<a href="${esc(r.input.record_url)}" target="_blank" rel="noopener">${t('Open record')}</a>` : ''}</div>
     ${r.input.context ? `<p class="context">${esc(r.input.context)}</p>` : ''}
     <table class="cmp">
-      <thead><tr><th scope="col">Field</th><th scope="col">Your data</th><th scope="col">Wikidata</th></tr></thead>
-      <tbody>${rows(r).map(([f, a, b, k]) => `<tr class="${k}"><th scope="row">${f}</th>
-        <td>${a || '<span class="none">none</span>'}</td><td class="wd">${b || '<span class="none">none</span>'}</td></tr>`).join('')}</tbody>
+      <thead><tr><th scope="col">${t('Field')}</th><th scope="col">${t('Your data')}</th><th scope="col">Wikidata</th></tr></thead>
+      <tbody>${rows(r).map(([f, a, b, k]) => `<tr class="${k}"><th scope="row">${f}${k === 'differs' ? ` <span class="flag-bad">${t('differs')}</span>`
+        : k === 'absent' ? ` <span class="flag-warn">${t('missing in Wikidata')}</span>` : ''}</th>
+        <td>${a || `<span class="none">${t('none')}</span>`}</td><td class="wd">${b || `<span class="none">${t('none')}</span>`}</td></tr>`).join('')}</tbody>
     </table>
   </div>
   <div class="side">
     ${suggestion(r, proposal(r.id))}
     <form class="decision" novalidate>
-      <h3>Decision</h3>
-      ${prev ? `<p class="saved">Saved ${esc(prev.created_at.replace('T', ' '))}${prev.reviewer ? ' by ' + esc(prev.reviewer) : ''}: ${esc(actionLabel(r, prev.action).toLowerCase())}${prev.new_qid ? ' ' + wdLink(prev.new_qid) : ''}.</p>` : ''}
-      <fieldset class="choices" aria-label="Decision">
+      <h3>${t('Decision')}</h3>
+      ${prev ? `<p class="saved">${t('Saved {d}{by}: {a}.', { d: esc(prev.created_at.replace('T', ' ')), by: prev.reviewer ? t(' by {r}', { r: esc(prev.reviewer) }) : '',
+        a: esc(lower1(actionLabel(r, prev.action))) + (prev.new_qid ? ' ' + wdLink(prev.new_qid) : '') })}</p>` : ''}
+      <fieldset class="choices" aria-label="${t('Decision')}">
         ${ACTIONS.map((a, i) => `<label><span><input type="radio" name="action" value="${a}" ${d.action === a ? 'checked' : ''}>${esc(actionLabel(r, a))}</span><kbd>${i + 1}</kbd></label>`).join('')}
       </fieldset>
       <div class="pane" data-for="relink">
         <div class="inline">
           <label class="field">QID <input name="new_qid" value="${esc(d.new_qid || '')}" placeholder="Q123" autocomplete="off"></label>
-          ${r.redirect_to ? `<button type="button" data-use="${esc(r.redirect_to)}">Use ${esc(r.redirect_to)}</button>` : ''}
+          ${r.redirect_to ? `<button type="button" data-use="${esc(r.redirect_to)}">${t('Use {q}', { q: esc(r.redirect_to) })}</button>` : ''}
         </div>
         <div class="inline">
-          <label class="field">Search Wikidata <input name="q" value="${esc(newLabel(r))}"></label>
-          <button type="button" data-search>Search</button>
+          <label class="field">${t('Search Wikidata')} <input name="q" value="${esc(newLabel(r))}"></label>
+          <button type="button" data-search>${t('Search')}</button>
         </div>
         <p class="msg" data-search-msg></p>
         <ul class="hits" data-hits></ul>
       </div>
       <div class="pane" data-for="create">
-        <label class="field">Label <input name="label" value="${esc(prev?.label || newLabel(r))}"></label>
+        <label class="field">${t('Label')} <input name="label" value="${esc(prev?.label || newLabel(r))}"></label>
         <div class="row2">
-          <label class="field">Language <select name="lang">${Object.keys(D.languages).map(l => `<option ${l === lang ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-          <label class="field">Description <input name="description" value="${esc(prev?.description ?? T.descriptions[lang] ?? '')}"></label>
+          <label class="field">${t('Language')} <select name="lang">${Object.keys(D.languages).map(l => `<option ${l === lang ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="field">${t('Description')} <input name="description" value="${esc(prev?.description ?? T.descriptions[lang] ?? '')}"></label>
         </div>
-        <label class="field">Source URL, used as reference <input name="source_url" type="url" value="${esc(prev?.source_url || r.input.record_url || '')}" placeholder="https://"></label>
+        <label class="field">${t('Source URL, used as reference')} <input name="source_url" type="url" value="${esc(prev?.source_url || r.input.record_url || '')}" placeholder="https://"></label>
         <div data-dups></div>
       </div>
-      <label class="field">Note <textarea name="note" rows="2">${esc(prev?.note || '')}</textarea></label>
+      <label class="field">${t('Note')} <textarea name="note" rows="2">${esc(prev?.note || '')}</textarea></label>
       <p class="msg" data-msg></p>
-      <div class="actions"><button class="primary" type="submit">Save decision</button><span class="muted"><kbd>Enter</kbd> saves, <kbd>↑</kbd> <kbd>↓</kbd> move</span></div>
+      <div class="actions"><button class="primary" type="submit">${t('Save decision')}</button><span class="muted"><kbd>Enter</kbd> ${t('saves')}, <kbd>↑</kbd> <kbd>↓</kbd> ${t('move')}</span></div>
     </form>
   </div></div>`;
 }
@@ -450,17 +479,17 @@ async function search(text, lang, type, ids = '') {
 }
 
 function hitList(hits, button, r) {
-  return hits.map(h => `<li class="${h.fits === false ? 'misfit' : ''}"><span class="what">${esc(h.label || h.qid)} ${wdLink(h.qid)}<small>${esc(h.description || 'no description')}${h.by !== 'name' ? ', has ' + esc(h.by) : ''}${h.fits ? ', is a ' + esc(r.type) : h.fits === false ? ', other type' : ''}${h.qid === r.qid ? ', current link' : ''}</small></span>
+  return hits.map(h => `<li class="${h.fits === false ? 'misfit' : ''}"><span class="what">${esc(h.label || h.qid)} ${wdLink(h.qid)}<small>${esc(h.description || t('no description'))}${h.by !== 'name' ? ', ' + t('has {id}', { id: esc(h.by) }) : ''}${h.fits ? ', ' + t('is a {t}', { t: esc(t(r.type)) }) : h.fits === false ? ', ' + t('other type') : ''}${h.qid === r.qid ? ', ' + t('current link') : ''}</small></span>
     <button type="button" data-pick="${esc(h.qid)}">${button}</button></li>`).join('');
 }
 
 async function searchInto(f, r, text, lang) {
   const msg = f.querySelector('[data-search-msg]'), ul = f.querySelector('[data-hits]');
-  msg.className = 'msg'; msg.textContent = 'Searching Wikidata.'; ul.innerHTML = '';
+  msg.className = 'msg'; msg.textContent = t('Searching Wikidata.'); ul.innerHTML = '';
   try {
     const hits = await search(text, lang, r.type);
-    msg.textContent = hits.length ? '' : 'No items found. Try another spelling, or create an item.';
-    ul.innerHTML = hitList(hits, 'Use', r);
+    msg.textContent = hits.length ? '' : t('No items found. Try another spelling, or create an item.');
+    ul.innerHTML = hitList(hits, t('Use'), r);
     ul.onclick = e => { if (e.target.dataset.pick) f.new_qid.value = e.target.dataset.pick; };
   } catch (err) { msg.className = 'msg err'; msg.textContent = err.message; }
 }
@@ -472,21 +501,21 @@ async function save(r, f) {
   const s = f.dataset.suggested && JSON.parse(f.dataset.suggested);
   if (s && s.action === body.action && (s.new_qid || '') === body.new_qid) body.suggested_by = s.model;
   if (!showSugg.checked) body.blind = '1';
-  if (body.action === 'relink' && !/^Q[1-9]\d*$/.test(body.new_qid)) { msg.className = 'msg err'; msg.textContent = 'Enter a QID, or choose one from the search.'; return; }
+  if (body.action === 'relink' && !/^Q[1-9]\d*$/.test(body.new_qid)) { msg.className = 'msg err'; msg.textContent = t('Enter a QID, or choose one from the search.'); return; }
   if (body.action === 'create') {
     Object.assign(body, { label: f.label.value.trim(), lang: f.elements.lang.value, description: f.description.value.trim(), source_url: f.source_url.value.trim() });
-    if (!body.label || !body.source_url) { msg.className = 'msg err'; msg.textContent = 'A new item needs a label and a source URL.'; return; }
+    if (!body.label || !body.source_url) { msg.className = 'msg err'; msg.textContent = t('A new item needs a label and a source URL.'); return; }
     const box = f.querySelector('[data-dups]'), ok = box.querySelector('[name=dup_ok]');
     if (!ok) {
-      msg.className = 'msg'; msg.textContent = 'Checking Wikidata for duplicates.';
+      msg.className = 'msg'; msg.textContent = t('Checking Wikidata for duplicates.');
       const ids = Object.entries(r.input.ids).map(([c, v]) => `${D.identifiers[c]}:${v}`).join(',');
       let hits;
       try { hits = (await search(body.label, body.lang, r.type, ids)).filter(h => h.fits !== false || h.by !== 'name'); }
       catch (err) { msg.className = 'msg err'; msg.textContent = err.message; return; }
       if (hits.length) {
-        box.innerHTML = `<p class="msg err">${hits.length} existing ${hits.length === 1 ? 'item matches' : 'items match'} the label or identifiers. Link to one of them, or confirm that none is the same ${esc(r.type)}.</p>
-          <ul class="hits">${hitList(hits, 'Link to this item', r)}</ul>
-          <label class="check"><input type="checkbox" name="dup_ok" data-qids="${esc(hits.map(h => h.qid).join(', '))}"> None of these is the same ${esc(r.type)}</label>`;
+        box.innerHTML = `<p class="msg err">${t('{n} existing items match the label or identifiers. Link to one of them, or confirm that none is the same {t}.', { n: hits.length, t: esc(t(r.type)) })}</p>
+          <ul class="hits">${hitList(hits, t('Link to this item'), r)}</ul>
+          <label class="check"><input type="checkbox" name="dup_ok" data-qids="${esc(hits.map(h => h.qid).join(', '))}"> ${t('None of these is the same {t}', { t: esc(t(r.type)) })}</label>`;
         box.querySelector('.hits').onclick = e => {
           if (!e.target.dataset.pick) return;
           const radio = f.querySelector('[name=action][value=relink]');
@@ -495,7 +524,7 @@ async function save(r, f) {
         msg.textContent = ''; return;
       }
       body.dup_check = `none found (${today()})`;
-    } else if (!ok.checked) { msg.className = 'msg err'; msg.textContent = 'Confirm the duplicate check, or link to an existing item.'; return; }
+    } else if (!ok.checked) { msg.className = 'msg err'; msg.textContent = t('Confirm the duplicate check, or link to an existing item.'); return; }
     else body.dup_check = `reviewed: ${ok.dataset.qids} (${today()})`;
   }
   const res = await fetch('api/decisions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

@@ -47,7 +47,7 @@ python -m linkreview export out/         # or the export links on the page
 ```
 
 The review page is a worklist: one row per entity that needs review, most severe first, with what the
-linked item is according to Wikidata. The strip above the list has one mark per entity (dark: decided).
+linked item is according to Wikidata. The interface is available in English and Polish (switch in the header).
 Selecting a row opens it in place: the entity's data and the Wikidata item side by side, with
 differing values and identifiers missing in Wikidata highlighted, and the decision form. Keys: `↑` `↓`
 (or `j` `k`) move, `1`–`4` choose the decision, `Enter` saves and opens the next open entity, `/` filters.
