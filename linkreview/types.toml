@@ -13,13 +13,33 @@ bne = "P950"             # National Library of Spain
 orcid = "P496"
 issn = "P236"
 
+[languages]              # language code -> Wikidata item (language of work, P407, for new items)
+pl = "Q809"
+cs = "Q9056"
+sk = "Q9058"
+es = "Q1321"
+ca = "Q7026"
+fi = "Q1412"
+en = "Q1860"
+de = "Q188"
+fr = "Q150"
+it = "Q652"
+uk = "Q8798"
+ru = "Q7737"
+hu = "Q9067"
+lt = "Q9083"
+
 [types.person]
 classes = ["Q5"]                               # human
 identifiers = ["viaf", "isni", "gnd", "lc", "nkc", "bn", "bne", "orcid"]
 years = { birth_year = "P569", death_year = "P570" }
-name_order = "last_first"                      # "Nowak, Jan" is also compared as "Jan Nowak"
+name_order = "last_first"                      # "Nowak, Jan" is also compared as "Jan Nowak"; label of a new item: "Jan Nowak"
+descriptions = { en = "person" }                # for new items; refine in review
 
 [types.periodical]
 classes = ["Q1002697", "Q41298", "Q11032", "Q737498", "Q5633421"]   # periodical, magazine, newspaper, academic/scientific journal
 identifiers = ["issn", "viaf"]
 years = { start_year = "P571" }
+title_property = "P1476"                        # new items also get the name as title (monolingual text)
+language_property = "P407"                      # and the language of the label as language of work
+descriptions = { en = "periodical", pl = "czasopismo", cs = "časopis", sk = "časopis", es = "revista", fi = "aikakauslehti", de = "Zeitschrift", fr = "périodique" }
