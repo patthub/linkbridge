@@ -46,9 +46,12 @@ python -m linkreview serve out/          # http://127.0.0.1:8765/
 python -m linkreview export out/         # or the export links on the page
 ```
 
-The review page lists the entities that need review, most severe first, and compares each entity
-with its Wikidata item field by field: `≠` marks a value that differs, `+` an identifier that the
-item lacks. Decisions per entity:
+The review page is a worklist: one row per entity that needs review, most severe first, with what the
+linked item is according to Wikidata. The strip above the list has one mark per entity (dark: decided).
+Selecting a row opens it in place: the entity's data and the Wikidata item side by side, with
+differing values and identifiers missing in Wikidata highlighted, and the decision form. Keys: `↑` `↓`
+(or `j` `k`) move, `1`–`4` choose the decision, `Enter` saves and opens the next open entity, `/` filters.
+Decisions per entity:
 
 | decision | |
 |---|---|
