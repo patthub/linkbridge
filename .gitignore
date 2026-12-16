@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+out/
+config/llm.toml
+.env
+*.db

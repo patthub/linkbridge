@@ -1,0 +1,31 @@
+# LLM configuration. Copy to config/llm.toml (git-ignored) or set the same values as environment variables
+# (LLM_PROVIDER, LLM_MODEL, LLM_BASE_URL, LLM_API_KEY_ENV, LLM_MAX_TOKENS, LLM_TEMPERATURE, LLM_TIMEOUT).
+# Presets: python -m linkreview.llm providers. Check: python -m linkreview.llm check
+
+[llm]
+# Local model (Ollama: `ollama pull llama3.1`, server on localhost:11434)
+provider = "ollama"
+model = "llama3.1"
+
+# Hugging Face Inference Providers (token in HF_TOKEN)
+# provider = "huggingface"
+# model = "meta-llama/Llama-3.1-8B-Instruct"
+
+# Commercial, OpenAI-compatible (key in OPENAI_API_KEY / MISTRAL_API_KEY / OPENROUTER_API_KEY / GEMINI_API_KEY)
+# provider = "openai"
+# model = "..."
+
+# Anthropic (pip install anthropic; key in ANTHROPIC_API_KEY, or `ant auth login` on a workstation)
+# provider = "anthropic"
+# model = "claude-opus-5-5"
+# effort = "medium"          # low | medium | high | xhigh | max
+
+# Any other OpenAI-compatible server
+# provider = "custom"
+# base_url = "https://llm.example.org/v1"
+# api_key_env = "LLM_API_KEY"   # name of the variable holding the key; never the key itself
+
+# Optional
+# max_tokens = 4096
+# temperature = 0.2           # OpenAI-compatible providers only
+# timeout = 120               # seconds

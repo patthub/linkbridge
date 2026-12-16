@@ -1,0 +1,10 @@
+id,name,type,qid,viaf,birth_year,death_year,issn
+p1,"Miłosz, Czesław",person,Q45970,,1911,2004,
+p2,"Szymborska, Wisława",person,Q42552,,1923,2012,
+p3,"Mrożek, Sławomir",person,Q18832,,1930,1913,
+p4,"Szymborska, Wisława",person,Q34190,,1923,2012,
+p5,"Herbert, Zbigniew",person,,,1924,1998,
+m1,Pamiętnik Literacki,periodical,Q11802467,,,,
+m2,Panorama,periodical,Q955544,,,,
+m3,Akcent,periodical,Q416934,,,,
+m4,Slovenska Literatura,periodical,Q96333704,,,,

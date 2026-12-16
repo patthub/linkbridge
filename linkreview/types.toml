@@ -1,0 +1,25 @@
+# Entity types: which Wikidata classes a linked item must belong to (P31, subclasses included),
+# which identifier columns of the input are compared with Wikidata, and which years are compared.
+# Add a type by adding a [types.<name>] table; the input column `type` (or --type) selects it.
+
+[identifiers]            # input column -> Wikidata property
+viaf = "P214"
+isni = "P213"
+gnd = "P227"
+lc = "P244"
+nkc = "P691"             # National Library of the Czech Republic
+bn = "P7293"             # National Library of Poland (PLWABN)
+bne = "P950"             # National Library of Spain
+orcid = "P496"
+issn = "P236"
+
+[types.person]
+classes = ["Q5"]                               # human
+identifiers = ["viaf", "isni", "gnd", "lc", "nkc", "bn", "bne", "orcid"]
+years = { birth_year = "P569", death_year = "P570" }
+name_order = "last_first"                      # "Nowak, Jan" is also compared as "Jan Nowak"
+
+[types.periodical]
+classes = ["Q1002697", "Q41298", "Q11032", "Q737498", "Q5633421"]   # periodical, magazine, newspaper, academic/scientific journal
+identifiers = ["issn", "viaf"]
+years = { start_year = "P571" }
