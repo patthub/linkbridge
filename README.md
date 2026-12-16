@@ -54,3 +54,7 @@ python tests/test_core.py && python tests/test_llm.py
 
 `examples/entities.csv` mixes correct and wrong links: p3 has a wrong death year, p4 points to another person,
 p5 is not linked, m2–m3 point to a municipality and a band, m4 to a redirect.
+
+## License
+
+MIT, see `LICENSE`.
