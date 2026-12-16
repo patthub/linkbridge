@@ -268,7 +268,7 @@ def metrics(rows, pred):
 
 def score(results, decisions, proposals, types):
     """Proposals and the no-model baseline against human decisions: all, by source (each rule, the model),
-    and decisions made with suggestions hidden ('blind', independent of the proposals)."""
+    and decisions independent of the proposals ('blind': made with suggestions hidden or before the proposal)."""
     rows = [(r, decisions[r['id']], proposals[r['id']]) for r in results
             if r['id'] in decisions and r['id'] in proposals and not proposals[r['id']]['error']]
     s = {'compared': len(rows), 'accepted_from_proposal': sum(1 for _, d, _ in rows if d.get('suggested_by')),
@@ -279,7 +279,8 @@ def score(results, decisions, proposals, types):
     s['linker'], s['baseline'] = metrics(rows, linker_pred), metrics(rows, base_pred)
     src = lambda p: p['model'] if p['model'].startswith('rule:') else 'model'
     s['by_source'] = {k: metrics([x for x in rows if src(x[2]) == k], linker_pred) for k in sorted({src(x[2]) for x in rows})}
-    blind = [x for x in rows if x[1].get('blind')]
+    # independent of the proposal: made with suggestions hidden, or before the proposal existed
+    blind = [x for x in rows if x[1].get('blind') or x[1]['created_at'] < x[2]['created_at']]
     s['blind'] = {'linker': metrics(blind, linker_pred), 'baseline': metrics(blind, base_pred)}
     found = [t in {c['qid'] for c in p['candidates']} for r, d, p in rows if (t := truth(r, d)) != 'NONE']
     s['candidate_recall'] = round(sum(found) / len(found), 3) if found else None
