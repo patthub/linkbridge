@@ -122,7 +122,8 @@ Account (environment variables only; nothing is stored on disk):
 
 - Testing, one person: register an owner-only OAuth 2.0 consumer on meta.wikimedia.org
   (`Special:OAuthConsumerRegistration/propose/oauth2`, "This consumer is for use only by …") and set
-  `WIKIMEDIA_ACCESS_TOKEN` to its access token.
+  `WIKIMEDIA_ACCESS_TOKEN` to its access token, or `WIKIMEDIA_ACCESS_TOKEN_FILE` to a file holding it
+  (outside any repository, `chmod 600`; the server refuses a file others can read).
 - Several reviewers: register a consumer for others (reviewed by Wikimedia OAuth admins), with
   "Client is confidential", callback `http://localhost:8765/auth/callback` (or `LINKREVIEW_CALLBACK`),
   grants "Edit existing pages" and "Create, edit, and move pages"; set `WIKIMEDIA_CLIENT_ID` and
