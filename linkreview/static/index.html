@@ -6,162 +6,172 @@
 <title>Link review</title>
 <style>
 :root {
-  --paper: #eef0ec;      /* archival board, cool */
-  --sheet: #fbfbf8;
-  --ink: #1e2a30;        /* blue-black */
-  --ink-2: #5b676c;
-  --rule: #c8cec9;
-  --rubric: #a3302a;     /* variants only */
-  --ochre: #85640f;      /* present here, absent in Wikidata */
-  --link: #1c5b85;
-  --agree: #3b6e4c;
-  --serif: "Iowan Old Style", Charter, "Bitstream Charter", "Palatino Linotype", Palatino, Georgia, serif;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ground: #eceef0;
+  --surface: #ffffff;
+  --ink: #1f2328;
+  --ink-2: #59636e;
+  --line: #d4d9de;
+  --line-2: #e7eaed;
+  --act: #0b5c78;          /* actions, links, focus, current row */
+  --act-tint: #e3f0f5;
+  --bad: #b3261e;          /* wrong type, missing, invalid */
+  --bad-tint: #fbe9e7;
+  --warn: #a15c07;         /* conflict, redirect, name differs */
+  --add-tint: #fdf3e1;     /* identifier Wikidata lacks */
+  --none: #6a7480;         /* not linked */
+  --font: "Avenir Next", Avenir, "Segoe UI", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { background: var(--paper); color: var(--ink); font: 15px/1.45 var(--sans); }
-a { color: var(--link); }
-:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+body { display: grid; grid-template-rows: auto auto auto 1fr; height: 100dvh; overflow: hidden;
+  background: var(--ground); color: var(--ink); font: 14px/1.45 var(--font); font-variant-numeric: tabular-nums; }
+a { color: var(--act); }
+:focus-visible { outline: 2px solid var(--act); outline-offset: 1px; }
 button, input, select, textarea { font: inherit; color: inherit; }
+input, select, textarea { border: 1px solid var(--line); border-radius: 2px; background: var(--surface); padding: .3rem .45rem; }
 
-header { display: flex; align-items: baseline; gap: 1.5rem; flex-wrap: wrap; padding: .7rem 1.25rem;
-  border-bottom: 1px solid var(--rule); background: var(--sheet); }
-header h1 { font: 600 1.05rem/1.2 var(--serif); margin: 0; }
-header h1 span { font-weight: 400; color: var(--ink-2); }
-.progress { display: flex; align-items: center; gap: .6rem; color: var(--ink-2); font-size: .85rem; }
-.progress meter { width: 9rem; height: .5rem; }
-header nav { margin-left: auto; display: flex; gap: 1rem; font-size: .85rem; align-items: baseline; }
-header label { font-size: .85rem; color: var(--ink-2); }
-header input[type=checkbox] { width: auto; vertical-align: -1px; }
-header input { width: 9rem; padding: .15rem .35rem; border: 1px solid var(--rule); background: #fff; border-radius: 3px; }
+/* top bar */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.6rem; padding: .55rem 1rem; background: var(--surface); border-bottom: 1px solid var(--line); }
+.bar h1 { font-size: 1rem; font-weight: 600; margin: 0; }
+.bar h1 span { font-weight: 400; color: var(--ink-2); margin-left: .4rem; }
+.bar .spacer { flex: 1; }
+.bar label { color: var(--ink-2); display: inline-flex; align-items: center; gap: .35rem; }
+.bar #reviewer { width: 10rem; }
+.bar nav { display: flex; gap: .9rem; color: var(--ink-2); }
 
-main { display: grid; grid-template-columns: minmax(16rem, 23rem) 1fr; height: calc(100% - 3.1rem); }
+/* filters, read as a sentence */
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .55rem 1rem; color: var(--ink-2); }
+.filters select, .filters input { color: var(--ink); }
+.filters #q { width: 16rem; }
+.filters #count { margin-left: auto; }
 
-/* queue */
-#queue { border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; }
-.filters { padding: .8rem 1rem .6rem; display: grid; gap: .5rem; border-bottom: 1px solid var(--rule); }
-.filters input[type=search] { width: 100%; padding: .35rem .5rem; border: 1px solid var(--rule); border-radius: 3px; background: #fff; }
-.filters .row { display: flex; gap: .5rem; }
-.filters select { flex: 1; padding: .25rem; border: 1px solid var(--rule); border-radius: 3px; background: #fff; font-size: .85rem; }
-#list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
-#list li { padding: .4rem 1rem .4rem 1.35rem; cursor: pointer; border-bottom: 1px solid #e2e6e2; position: relative; }
-#list li:hover { background: #e6e9e4; }
-#list li[aria-selected=true] { background: var(--sheet); box-shadow: inset 3px 0 0 var(--ink); }
-#list .n { font-family: var(--serif); font-size: 1rem; display: block; }
-#list .s { font-size: .8rem; color: var(--ink-2); }
-#list .s b { font-weight: 500; }
-#list li.bad .s b { color: var(--rubric); }
-#list li.done::before { content: "✓"; position: absolute; left: .45rem; top: .55rem; color: var(--agree); font-size: .85rem; }
-.hint { font-size: .75rem; color: var(--ink-2); padding: .4rem 1rem; border-top: 1px solid var(--rule); }
-kbd { font: inherit; border: 1px solid var(--rule); border-radius: 3px; padding: 0 .25rem; background: #fff; }
+/* worklist strip: one mark per entity in the current list */
+#strip { display: block; width: 100%; height: 16px; cursor: pointer; background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 
-/* collation */
-#detail { overflow-y: auto; padding: 1.6rem 2.2rem 3rem; }
-#detail > * { max-width: 52rem; }
-.entity h2 { font: 400 1.9rem/1.15 var(--serif); margin: 0 0 .3rem; }
-.meta { color: var(--ink-2); font-size: .85rem; display: flex; gap: 1rem; flex-wrap: wrap; }
-.context { font-family: var(--serif); line-height: 1.6; max-width: 40rem; margin: .8rem 0 0; }
+/* worklist table */
+#work { overflow: auto; min-height: 0; background: var(--surface); }
+table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.list > thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); text-align: left; font-weight: 500; color: var(--ink-2);
+  padding: .45rem .6rem; border-bottom: 1px solid var(--line); }
+.list > tbody > tr > td { padding: .42rem .6rem; border-bottom: 1px solid var(--line-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+.list tr.row { cursor: pointer; }
+.list tr.row:hover td { background: #f6f8f9; }
+.list tr.row.current td { background: var(--act-tint); }
+.list tr.row.current td:first-child { box-shadow: inset 3px 0 0 var(--act); }
+.list tr.row:focus { outline: none; }
+.list col.c-status { width: 9.5rem; } .list col.c-dec { width: 15rem; }
+.st { display: inline-flex; align-items: center; gap: .45rem; }
+.st::before { content: ""; width: .6rem; height: .6rem; border-radius: 1px; background: var(--none); flex: none; }
+.st.bad::before { background: var(--bad); } .st.warn::before { background: var(--warn); } .st.ok::before { background: #3c7a4f; }
+.muted { color: var(--ink-2); }
+.dec-done::before { content: "✓ "; color: #3c7a4f; }
+.empty-row td { padding: 2rem 1rem; color: var(--ink-2); white-space: normal; }
 
-table.collation { width: 100%; border-collapse: collapse; margin: 1.6rem 0 .6rem; font-family: var(--serif); font-size: 1rem;
-  background: var(--sheet); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); }
-.collation th, .collation td { text-align: left; vertical-align: top; padding: .55rem .8rem; border-bottom: 1px solid #e0e4df; }
-.collation thead th { font: 500 .8rem/1.3 var(--sans); color: var(--ink-2); border-bottom: 1px solid var(--rule); }
-.collation tbody th { font: 400 .85rem/1.5 var(--sans); color: var(--ink-2); width: 9.5rem; }
-.collation td.mark { width: 2.2rem; padding-right: 0; font: 600 1.05rem/1.3 var(--serif); text-align: center; }
-.collation tr.variant td.mark { color: var(--rubric); }
-.collation tr.variant td:not(.mark) { color: var(--rubric); }
-.collation tr.absent td.mark { color: var(--ochre); }
-.collation tr.absent td.wd { color: var(--ochre); font-style: italic; }
-.collation .more { color: var(--ink-2); font-size: .85rem; }
-.empty { color: var(--ink-2); font-style: italic; }
-.legend { font-size: .8rem; color: var(--ink-2); display: flex; gap: 1.2rem; margin-bottom: 1.6rem; }
-.legend .v { color: var(--rubric); font-family: var(--serif); font-weight: 600; }
-.legend .a { color: var(--ochre); font-family: var(--serif); font-weight: 600; }
+/* expanded row */
+.list tr.drawer > td { padding: 0; white-space: normal; background: #f7f8f9; border-bottom: 2px solid var(--act); }
+.drawer-in { display: grid; grid-template-columns: minmax(0, 3fr) minmax(19rem, 2fr); gap: 1.5rem; padding: 1rem 1rem 1.3rem; }
+.drawer h2 { font-size: 1.35rem; font-weight: 600; margin: 0; line-height: 1.25; }
+.drawer .meta { color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 0 1rem; margin: .15rem 0 .6rem; }
+.drawer .context { margin: 0 0 .9rem; max-width: 46rem; }
 
-/* decision */
-fieldset { border: 0; padding: 0; margin: 0; }
-.decision h3 { font: 600 1.05rem var(--serif); margin: 0 0 .6rem; }
-.choices { display: flex; flex-wrap: wrap; border: 1px solid var(--ink); border-radius: 4px; width: max-content; max-width: 100%; overflow: hidden; }
-.choices label { padding: .4rem .9rem; cursor: pointer; border-right: 1px solid var(--ink); font-size: .9rem; background: #fff; }
-.choices label:last-child { border-right: 0; }
-.choices input { position: absolute; opacity: 0; }
-.choices label:has(input:checked) { background: var(--ink); color: #fff; }
-.choices label:has(input:focus-visible) { outline: 2px solid var(--link); outline-offset: -4px; }
-.pane { margin: 1rem 0; display: grid; gap: .7rem; max-width: 40rem; }
+table.cmp { width: 100%; border-collapse: collapse; table-layout: fixed; background: var(--surface); border: 1px solid var(--line); }
+.cmp th, .cmp td { padding: .4rem .6rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-2); overflow-wrap: break-word; }
+.cmp td { overflow-wrap: anywhere; }
+.cmp thead th { color: var(--ink-2); font-weight: 500; border-bottom: 1px solid var(--line); }
+.cmp tbody th { color: var(--ink-2); font-weight: 400; width: 30%; }
+.cmp tr.differs td { background: var(--bad-tint); }
+.cmp tr.differs th::after { content: " differs"; color: var(--bad); }
+.cmp tr.absent td.wd { background: var(--add-tint); }
+.cmp tr.absent th::after { content: " missing in Wikidata"; color: var(--warn); }
+.cmp .none { color: var(--ink-2); }
+
+.side { display: grid; gap: .9rem; align-content: start; }
+.sugg { background: var(--surface); border: 1px solid var(--line); padding: .7rem .8rem; }
+.sugg h3, .decision h3 { font-size: .95rem; font-weight: 600; margin: 0 0 .3rem; }
+.sugg h3 span { font-weight: 400; color: var(--ink-2); }
+.sugg p { margin: .25rem 0; }
+.sugg details { color: var(--ink-2); margin: .4rem 0; }
+.sugg details ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+
+.decision { display: grid; gap: .6rem; }
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; border: 0; padding: 0; margin: 0; }
+.choices label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .4rem .6rem; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); border-radius: 2px; }
+.choices input { position: absolute; opacity: 0; pointer-events: none; }
+.choices label:has(input:checked) { border-color: var(--act); background: var(--act-tint); box-shadow: inset 0 0 0 1px var(--act); }
+.choices label:has(input:focus-visible) { outline: 2px solid var(--act); outline-offset: 1px; }
+kbd { font: inherit; font-size: .8rem; color: var(--ink-2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 2px; padding: 0 .3rem; background: var(--surface); }
+.pane { display: grid; gap: .5rem; }
 .pane[hidden] { display: none; }
-.field { display: grid; gap: .2rem; font-size: .85rem; color: var(--ink-2); }
-.field input, .field select, .field textarea { padding: .4rem .5rem; border: 1px solid var(--rule); border-radius: 3px; background: #fff; color: var(--ink); font-size: .95rem; }
-.inline { display: flex; gap: .5rem; align-items: end; }
+.field { display: grid; gap: .15rem; color: var(--ink-2); }
+.field input, .field select, .field textarea { color: var(--ink); width: 100%; }
+.row2 { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: .5rem; }
+.inline { display: flex; gap: .4rem; align-items: end; }
 .inline .field { flex: 1; }
-button { padding: .4rem .9rem; border: 1px solid var(--ink); background: #fff; border-radius: 3px; cursor: pointer; }
-button.primary { background: var(--ink); color: #fff; }
-button:disabled { opacity: .5; cursor: default; }
+button { padding: .35rem .75rem; border: 1px solid var(--line); border-radius: 2px; background: var(--surface); cursor: pointer; }
+button:hover { border-color: var(--ink-2); }
+button.primary { background: var(--act); border-color: var(--act); color: #fff; }
+button:disabled { opacity: .55; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; }
+.hits { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); background: var(--surface); max-height: 16rem; overflow: auto; }
 .hits:empty { display: none; }
-.decision > .field { max-width: 40rem; margin-top: 1rem; }
-.hits { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
-.hits li { display: flex; gap: .8rem; align-items: baseline; padding: .45rem 0; border-bottom: 1px solid var(--rule); }
-.hits .what { flex: 1; font-family: var(--serif); }
+.hits li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: center; padding: .35rem .5rem; border-bottom: 1px solid var(--line-2); }
 .hits li.misfit .what { color: var(--ink-2); }
-.hits .what small { display: block; font-family: var(--sans); color: var(--ink-2); }
-.hits button { padding: .15rem .6rem; font-size: .85rem; }
-.msg { font-size: .9rem; min-height: 1.3rem; }
-.msg.err { color: var(--rubric); }
-.check { display: flex; gap: .5rem; align-items: baseline; font-size: .9rem; }
-.proposal { border-left: 3px solid var(--link); padding: .2rem 0 .2rem 1rem; margin: 0 0 2rem; max-width: 44rem; }
-.proposal h3 { font: 600 1.05rem var(--serif); margin: 0 0 .3rem; }
-.proposal h3 small { font: 400 .8rem var(--sans); color: var(--ink-2); margin-left: .5rem; }
-.proposal p { margin: .3rem 0; }
-.proposal .evidence { font-family: var(--serif); line-height: 1.55; }
-.proposal details { font-size: .85rem; color: var(--ink-2); margin: .5rem 0; }
-.proposal details li { margin: .15rem 0; }
-.saved { font-size: .85rem; color: var(--ink-2); margin: 0 0 .8rem; }
-.blank { color: var(--ink-2); padding: 3rem 0; font-family: var(--serif); font-size: 1.1rem; }
+.hits small { display: block; color: var(--ink-2); }
+.msg { margin: 0; }
+.msg:empty { display: none; }
+.msg.err { color: var(--bad); }
+.saved { color: var(--ink-2); margin: 0; }
+.check { display: flex; gap: .4rem; align-items: baseline; }
 
-@media (max-width: 760px) {
-  main { grid-template-columns: 1fr; height: auto; }
-  #queue { border-right: 0; border-bottom: 1px solid var(--rule); max-height: 45vh; }
-  #detail { padding: 1.2rem 1rem 3rem; }
-  header nav { margin-left: 0; }
-  .choices { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
-  .choices label { border-bottom: 1px solid var(--ink); text-align: center; }
-  .choices label:nth-child(2n) { border-right: 0; }
-  .choices label:nth-last-child(-n+2) { border-bottom: 0; }
+@media (max-width: 900px) {
+  .drawer-in { grid-template-columns: minmax(0, 1fr); }
+  .list col.c-isa, .list th.c-isa, .list td.c-isa { display: none; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  #detail.enter { animation: in .18s ease-out; }
-  @keyframes in { from { opacity: .4; } }
+@media (max-width: 640px) {   /* rows become two-line entries */
+  .list, .list tbody { display: block; }
+  .list thead, .list colgroup { display: none; }
+  .list tr.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line-2); }
+  .list tr.row td { border: 0; padding: .3rem .8rem 0; }
+  .list tr.row td:nth-child(2) { grid-column: 1 / -1; grid-row: 1; padding-top: .5rem; font-weight: 500; }
+  .list tr.row td.c-linked, .list tr.row td.c-isa { display: none; }
+  .list tr.row td:last-child { padding-bottom: .5rem; text-align: right; }
+  .list tr.row td:first-child { padding-bottom: .5rem; }
+  .list tr.drawer, .list tr.drawer > td { display: block; }
+  .filters #q { width: 100%; }
+  .filters #count { margin-left: 0; }
 }
 </style>
 </head>
 <body>
-<header>
-  <h1>Link review <span id="dataset"></span></h1>
-  <div class="progress"><meter id="meter" min="0" max="1" value="0"></meter><span id="count"></span></div>
-  <nav>
-    <label><input type="checkbox" id="show-sugg"> Show suggestions</label>
-    <label>Reviewer <input id="reviewer" autocomplete="name"></label>
-    <a href="api/export/decisions.csv">Decisions</a>
-    <a href="api/export/link_fixes.csv">Link changes</a>
+<header class="bar">
+  <h1>Link review<span id="dataset"></span></h1>
+  <span class="spacer"></span>
+  <label>Reviewer <input id="reviewer" autocomplete="name"></label>
+  <label><input type="checkbox" id="show-sugg"> Show suggestions</label>
+  <nav aria-label="Export">Export
+    <a href="api/export/decisions.csv">decisions</a>
+    <a href="api/export/link_fixes.csv">link changes</a>
     <a href="api/export/quickstatements.txt">QuickStatements</a>
   </nav>
 </header>
-<main>
-  <section id="queue" aria-label="Entities">
-    <div class="filters">
-      <input type="search" id="q" placeholder="Search name, QID or identifier" aria-label="Search">
-      <div class="row">
-        <select id="f-status" aria-label="Status"></select>
-        <select id="f-type" aria-label="Type"></select>
-        <select id="f-dec" aria-label="Decision">
-          <option value="">Any decision</option><option value="open">Not decided</option><option value="done">Decided</option>
-        </select>
-      </div>
-    </div>
-    <ul id="list" role="listbox" aria-label="Entities"></ul>
-    <div class="hint"><kbd>j</kbd> <kbd>k</kbd> next and previous, <kbd>/</kbd> search</div>
-  </section>
-  <section id="detail" aria-live="polite"><p class="blank">Loading results.</p></section>
+<div class="filters">
+  Show
+  <select id="f-status" aria-label="Status"></select>
+  <select id="f-type" aria-label="Type"></select>
+  <select id="f-dec" aria-label="Decision">
+    <option value="">decided or not</option><option value="open">not decided yet</option><option value="done">decided</option>
+  </select>
+  <input type="search" id="q" placeholder="Filter by name, QID or identifier" aria-label="Filter">
+  <span id="count"></span>
+</div>
+<canvas id="strip" aria-label="Entities in the list; dark marks are decided" role="img"></canvas>
+<main id="work">
+  <table class="list">
+    <colgroup><col class="c-status"><col class="c-name"><col class="c-linked"><col class="c-isa"><col class="c-dec"></colgroup>
+    <thead><tr><th>Status</th><th>Name in your data</th><th class="c-linked">Linked to</th><th class="c-isa">Which Wikidata says is</th><th>Decision</th></tr></thead>
+    <tbody id="rows"><tr class="empty-row"><td colspan="5">Loading results.</td></tr></tbody>
+  </table>
 </main>
 
 <script>
@@ -169,19 +179,22 @@ const STATUS = {
   invalid: 'Invalid QID', missing: 'Item missing', wrong_type: 'Wrong type', conflict: 'Conflicting data',
   redirect: 'Redirect', name_mismatch: 'Name differs', unlinked: 'Not linked', ok: 'No issues'
 };
-const SEVERE = new Set(['invalid', 'missing', 'wrong_type', 'conflict']);
+const TONE = { invalid: 'bad', missing: 'bad', wrong_type: 'bad', conflict: 'warn', redirect: 'warn', name_mismatch: 'warn', ok: 'ok' };
+const ACTIONS = ['keep', 'relink', 'unlink', 'create'];
 const ACTION = { keep: 'Keep link', relink: 'Change link', unlink: 'Remove link', create: 'Create item' };
+const RULE = { 'rule:identifier': 'rule: same identifier', 'rule:name+year': 'rule: same name and year', 'rule:no-candidates': 'rule: nothing found' };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const wdLink = q => `<a href="https://www.wikidata.org/wiki/${esc(q)}" target="_blank" rel="noopener">${esc(q)}</a>`;
 const today = () => new Date().toISOString().slice(0, 10);
 const cleanId = v => String(v).replace(/\s+/g, '').toUpperCase();
+const actionLabel = (r, a) => r.qid ? ACTION[a] : ({ keep: 'Leave unlinked', relink: 'Add link' }[a] || ACTION[a]);
 
 let D, current = null, view = [];
 const reviewer = $('#reviewer');
 reviewer.value = localStorage.getItem('linkreview-reviewer') || '';
 reviewer.onchange = () => localStorage.setItem('linkreview-reviewer', reviewer.value.trim());
-// hidden suggestions: decisions saved meanwhile are marked blind and can be used to measure the linker
+// hidden suggestions: decisions saved meanwhile are marked blind and measure the linker independently
 const showSugg = $('#show-sugg');
 showSugg.checked = localStorage.getItem('linkreview-show-suggestions') !== '0';
 showSugg.onchange = () => { localStorage.setItem('linkreview-show-suggestions', showSugg.checked ? '1' : '0'); render(); };
@@ -189,19 +202,20 @@ const proposal = id => showSugg.checked ? D.proposals[id] : null;
 
 async function load() {
   const r = await fetch('api/data');
-  if (!r.ok) { $('#detail').innerHTML = '<p class="blank">The results could not be loaded. Check that the server is running.</p>'; return; }
+  if (!r.ok) { $('#rows').innerHTML = '<tr class="empty-row"><td colspan="5">The results could not be loaded. Check that the server is running.</td></tr>'; return; }
   D = await r.json();
   $('#dataset').textContent = D.dataset;
   document.title = `Link review: ${D.dataset}`;
   const by = {};
   D.results.forEach(r => by[r.status] = (by[r.status] || 0) + 1);
   const open = D.results.filter(r => r.status !== 'ok').length;
-  $('#f-status').innerHTML = `<option value="issues">Needs review (${open})</option><option value="">All (${D.results.length})</option>` +
-    Object.keys(STATUS).filter(s => by[s]).map(s => `<option value="${s}">${STATUS[s]} (${by[s]})</option>`).join('');
+  $('#f-status').innerHTML = `<option value="issues">entities that need review (${open})</option><option value="">all entities (${D.results.length})</option>` +
+    Object.keys(STATUS).filter(s => by[s]).map(s => `<option value="${s}">${STATUS[s].toLowerCase()} (${by[s]})</option>`).join('');
   const types = [...new Set(D.results.map(r => r.type))];
-  $('#f-type').innerHTML = '<option value="">All types</option>' + types.map(t => `<option>${esc(t)}</option>`).join('');
+  $('#f-type').innerHTML = '<option value="">of any type</option>' + types.map(t => `<option value="${esc(t)}">of type ${esc(t)}</option>`).join('');
   $('#f-type').hidden = types.length < 2;
   for (const id of ['#q', '#f-status', '#f-type', '#f-dec']) $(id).addEventListener('input', () => render());
+  new ResizeObserver(drawStrip).observe($('#strip'));
   render();
 }
 
@@ -215,63 +229,103 @@ function matches(r) {
   return words.every(w => hay.includes(w));
 }
 
+function decisionCell(r) {
+  const d = D.decisions[r.id], p = proposal(r.id);
+  if (d) return `<span class="dec-done">${esc(actionLabel(r, d.action))}${d.new_qid ? ' ' + esc(d.new_qid) : ''}</span>`;
+  if (p && !p.error) return `<span class="muted">suggested: ${p.qid === 'NONE' ? 'none fits' : esc(p.qid)}</span>`;
+  return '<span class="muted">open</span>';
+}
+
 function render() {
   const order = Object.keys(STATUS);
   view = D.results.filter(matches).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.name.localeCompare(b.name));
-  const done = Object.keys(D.decisions).length, open = D.results.filter(r => r.status !== 'ok').length;
-  $('#meter').max = Math.max(open, 1); $('#meter').value = Math.min(done, open);
-  $('#count').textContent = `${done} decided, ${open} need review`;
-  $('#list').innerHTML = view.map(r => {
-    const d = D.decisions[r.id];
-    const p = proposal(r.id);
-    const tag = d ? `, ${ACTION[d.action].toLowerCase()}${d.new_qid ? ' ' + esc(d.new_qid) : ''}`
-      : p && !p.error ? `, suggested ${p.qid === 'NONE' ? 'none' : esc(p.qid)}` : '';
-    return `<li role="option" data-id="${esc(r.id)}" aria-selected="${r.id === current}" class="${SEVERE.has(r.status) ? 'bad' : ''} ${d ? 'done' : ''}">
-      <span class="n">${esc(r.name)}</span><span class="s"><b>${STATUS[r.status]}</b>${tag}</span></li>`;
-  }).join('') || '<li class="empty">Nothing matches these filters.</li>';
   if (!view.some(r => r.id === current)) current = view[0]?.id ?? null;
-  show(current, false);
+  const done = view.filter(r => D.decisions[r.id]).length;
+  $('#count').textContent = `${view.length} shown, ${done} decided`;
+  $('#rows').innerHTML = view.map(r => {
+    const linked = r.qid ? `${esc(r.qid)} <span class="muted">${esc(r.wd_label)}</span>` : '<span class="muted">none</span>';
+    const isa = r.status === 'redirect' ? `redirects to ${esc(r.redirect_to)}` : r.status === 'missing' ? 'deleted or missing' : esc(r.classes);
+    return `<tr class="row ${r.id === current ? 'current' : ''}" data-id="${esc(r.id)}" tabindex="-1">
+      <td><span class="st ${TONE[r.status] || ''}">${STATUS[r.status]}</span></td>
+      <td title="${esc(r.name)}">${esc(r.name)}</td>
+      <td class="c-linked">${linked}</td>
+      <td class="c-isa">${isa}</td>
+      <td>${decisionCell(r)}</td></tr>` + (r.id === current ? `<tr class="drawer"><td colspan="5">${drawer(r)}</td></tr>` : '');
+  }).join('') || '<tr class="empty-row"><td colspan="5">No entity matches these filters.</td></tr>';
+  drawStrip();
+  if (current) bind(view.find(r => r.id === current));
 }
 
-$('#list').addEventListener('click', e => { const li = e.target.closest('li[data-id]'); if (li) show(li.dataset.id); });
+function drawStrip() {
+  const c = $('#strip'), w = c.clientWidth, h = c.clientHeight, dpr = devicePixelRatio || 1;
+  c.width = w * dpr; c.height = h * dpr;
+  const g = c.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  if (!D || !view.length) return;
+  const step = w / view.length, mark = Math.max(1, step - (step >= 4 ? 1 : 0));
+  view.forEach((r, i) => {
+    const cur = r.id === current;
+    g.fillStyle = cur ? '#0b5c78' : D.decisions[r.id] ? '#2b3036' : '#c9cfd5';
+    g.fillRect(Math.floor(i * step), cur ? 0 : 3, Math.max(mark, cur ? 3 : 1), cur ? h : h - 6);
+  });
+}
+$('#strip').addEventListener('click', e => {
+  const i = Math.floor(e.offsetX / ($('#strip').clientWidth / view.length));
+  if (view[i]) select(view[i].id);
+});
+
+function select(id) {
+  current = id;
+  render();
+  const tr = document.querySelector(`tr.row[data-id="${CSS.escape(id)}"]`);
+  if (tr) { tr.nextElementSibling?.scrollIntoView({ block: 'nearest' }); tr.scrollIntoView({ block: 'nearest' }); tr.focus({ preventScroll: true }); }
+}
+$('#rows').addEventListener('click', e => {
+  const tr = e.target.closest('tr.row');
+  if (tr && tr.dataset.id !== current) select(tr.dataset.id);
+});
+
 document.addEventListener('keydown', e => {
-  if (e.target.closest('input, textarea, select')) return;
+  const t = e.target instanceof Element ? e.target : document.body;
+  if (!D || t.closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const i = view.findIndex(r => r.id === current);
   if (e.key === '/') { e.preventDefault(); $('#q').focus(); }
-  if (e.key === 'j' || e.key === 'k') {
-    const i = view.findIndex(r => r.id === current) + (e.key === 'j' ? 1 : -1);
-    if (view[i]) show(view[i].id);
+  else if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); if (view[i + 1]) select(view[i + 1].id); }
+  else if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); if (view[i - 1]) select(view[i - 1].id); }
+  else if (['1', '2', '3', '4'].includes(e.key)) {
+    const radio = document.querySelector(`.drawer [name=action][value=${ACTIONS[+e.key - 1]}]`);
+    if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change')); }
   }
+  else if (e.key === 'Enter' && !t.closest('button, a, summary')) { e.preventDefault(); document.querySelector('.drawer form')?.requestSubmit(); }
 });
 
 function rows(r) {
-  // [field, your value, Wikidata value, kind]  kind: variant | absent | ''
+  // [field, your value, Wikidata value, kind]  kind: differs | absent | ''
   const T = D.types[r.type], wd = r.wd || {}, out = [];
   const issue = k => r.issues.includes(k + ':');
-  const linked = r.qid && !['invalid', 'missing', 'redirect'].includes(r.status);
   let state = '';
   if (r.status === 'redirect') state = `redirects to ${wdLink(r.redirect_to)}`;
   if (r.status === 'missing') state = 'deleted or does not exist';
   if (r.status === 'invalid') state = 'not a QID';
-  out.push(['Linked item', r.qid ? (r.status === 'invalid' ? esc(r.qid) : wdLink(r.qid)) : '', state, state ? 'variant' : '']);
-  if (!linked) return out;
+  out.push(['Linked item', r.qid ? (r.status === 'invalid' ? esc(r.qid) : wdLink(r.qid)) : '', state || esc(r.wd_label), state ? 'differs' : '']);
+  if (!r.qid || ['invalid', 'missing', 'redirect'].includes(r.status)) return out;
   const others = (wd.labels || []).filter(l => l !== r.wd_label);
-  out.push(['Name', esc(r.name), esc(r.wd_label) + (others.length ? ` <span class="more" title="${esc(others.join('\n'))}">and ${others.length} more labels</span>` : ''),
-    issue('name_mismatch') ? 'variant' : '']);
-  out.push(['Is a', esc(r.type), esc(r.classes) || '<span class="empty">no class</span>', issue('wrong_type') ? 'variant' : '']);
+  out.push(['Name', esc(r.name), esc(r.wd_label) + (others.length ? ` <span class="none" title="${esc(others.join('\n'))}">and ${others.length} other labels</span>` : ''),
+    issue('name_mismatch') ? 'differs' : '']);
+  out.push(['Is a', esc(r.type), esc(r.classes) || '<span class="none">no class</span>', issue('wrong_type') ? 'differs' : '']);
   const onlyWd = [];
   for (const c of T.identifiers) {
     const mine = r.input.ids[c], theirs = (wd.ids || {})[c] || [];
     if (!mine) { if (theirs.length) onlyWd.push(c.toUpperCase()); continue; }
-    const kind = mine && theirs.length && !theirs.map(cleanId).includes(cleanId(mine)) ? 'variant' : mine && !theirs.length ? 'absent' : '';
-    out.push([`${c.toUpperCase()} (${D.identifiers[c]})`, esc(mine || ''), theirs.length ? esc(theirs.join(', ')) : 'not in Wikidata', kind]);
+    const kind = theirs.length && !theirs.map(cleanId).includes(cleanId(mine)) ? 'differs' : !theirs.length ? 'absent' : '';
+    out.push([`${c.toUpperCase()} (${D.identifiers[c]})`, esc(mine), theirs.length ? esc(theirs.join(', ')) : '', kind]);
   }
-  if (onlyWd.length) out.push(['Other identifiers', '<span class="empty"></span>', `<span class="more">${esc(onlyWd.join(', '))}</span>`, '']);
   for (const [c, pid] of Object.entries(T.years)) {
     const mine = r.input.years[c], theirs = (wd.years || {})[c] || [];
     if (!mine && !theirs.length) continue;
-    const kind = mine && theirs.length && theirs.every(y => Math.abs(+mine - y) > 1) ? 'variant' : mine && !theirs.length ? 'absent' : '';
-    out.push([`${c.replace('_', ' ')} (${pid})`, esc(mine || ''), theirs.length ? esc(theirs.join(', ')) : 'not in Wikidata', kind]);
+    const kind = mine && theirs.length && theirs.every(y => Math.abs(+mine - y) > 1) ? 'differs' : '';
+    out.push([`${c.replace('_', ' ')} (${pid})`, esc(mine || ''), esc(theirs.join(', ')), kind]);
   }
+  if (onlyWd.length) out.push(['Other identifiers', '', `<span class="none">${esc(onlyWd.join(', '))}</span>`, '']);
   return out;
 }
 
@@ -286,73 +340,95 @@ function newLabel(r) {
   return m ? `${m[2]} ${m[1]}` : r.name;
 }
 
-function show(id, scroll = true) {
-  current = id;
-  document.querySelectorAll('#list li[data-id]').forEach(li => {
-    li.setAttribute('aria-selected', li.dataset.id === id);
-    if (scroll && li.dataset.id === id) li.scrollIntoView({ block: 'nearest' });
-  });
-  const r = D.results.find(x => x.id === id), el = $('#detail');
-  if (!r) { el.innerHTML = '<p class="blank">Select an entity on the left.</p>'; return; }
-  const prev = D.decisions[id], d = prev || suggested(r), T = D.types[r.type];
+// accepting a proposal: the current item -> keep; another item -> change link; NONE -> create
+function acceptAs(r, p) {
+  if (p.qid === 'NONE') return { action: 'create', new_qid: '' };
+  if (p.qid === r.qid && !['invalid', 'missing', 'redirect'].includes(r.status)) return { action: 'keep', new_qid: '' };
+  return { action: 'relink', new_qid: p.qid };
+}
+
+function suggestion(r, p) {
+  if (!p) return '';
+  const who = esc(RULE[p.model] || p.model.replace(/^llm:/, ''));
+  if (p.error) return `<section class="sugg"><h3>Suggestion <span>${who}</span></h3><p>No suggestion: ${esc(p.error)}</p></section>`;
+  const a = acceptAs(r, p), c = p.candidates.find(c => c.qid === p.qid) || {};
+  const what = p.qid === 'NONE' ? 'None of the candidates is this entity. Create an item.'
+    : a.action === 'keep' ? `The current link is correct: ${esc(p.label)} ${wdLink(p.qid)}.`
+    : `Link to ${esc(p.label)} ${wdLink(p.qid)}${c.description ? ', ' + esc(c.description) : ''}.`;
+  return `<section class="sugg" aria-label="Suggestion">
+    <h3>Suggestion <span>${who}, confidence ${Math.round(p.confidence * 100)}%</span></h3>
+    <p>${what}</p>${p.evidence ? `<p class="muted">${esc(p.evidence)}</p>` : ''}
+    ${p.candidates.length ? `<details><summary>${p.candidates.length} candidates considered</summary><ul>${p.candidates.map(c =>
+      `<li>${wdLink(c.qid)} ${esc(c.label)}${c.description ? ', ' + esc(c.description) : ''}${c.fits === false ? ' (other type)' : ''}</li>`).join('')}</ul></details>` : ''}
+    <button type="button" data-accept>Use this suggestion</button>
+  </section>`;
+}
+
+function drawer(r) {
+  const prev = D.decisions[r.id], d = prev || suggested(r), T = D.types[r.type];
   const lang = (prev?.lang || r.input.lang || 'en').toLowerCase();
-  const rs = rows(r);
-  el.innerHTML = `
-  <div class="entity">
+  return `<div class="drawer-in">
+  <div>
     <h2>${esc(r.name)}</h2>
     <div class="meta"><span>${esc(r.type)}</span><span>${esc(r.id)}</span>
       ${r.input.record_url ? `<a href="${esc(r.input.record_url)}" target="_blank" rel="noopener">Open record</a>` : ''}</div>
     ${r.input.context ? `<p class="context">${esc(r.input.context)}</p>` : ''}
+    <table class="cmp">
+      <thead><tr><th scope="col">Field</th><th scope="col">Your data</th><th scope="col">Wikidata</th></tr></thead>
+      <tbody>${rows(r).map(([f, a, b, k]) => `<tr class="${k}"><th scope="row">${f}</th>
+        <td>${a || '<span class="none">none</span>'}</td><td class="wd">${b || '<span class="none">none</span>'}</td></tr>`).join('')}</tbody>
+    </table>
   </div>
-  <table class="collation">
-    <thead><tr><td class="mark"></td><th scope="col">Field</th><th scope="col">Your data</th><th scope="col">Wikidata</th></tr></thead>
-    <tbody>${rs.map(([f, a, b, k]) => `<tr class="${k}"><td class="mark">${k === 'variant' ? '≠' : k === 'absent' ? '+' : ''}</td>
-      <th scope="row">${f}</th><td>${a || '<span class="empty">none</span>'}</td><td class="wd">${b}</td></tr>`).join('')}</tbody>
-  </table>
-  <div class="legend"><span><span class="v">≠</span> differs</span><span><span class="a">+</span> can be added to Wikidata</span></div>
-  ${proposalBox(r, proposal(id))}
-  <form class="decision" novalidate>
-    <h3>Decision</h3>
-    ${prev ? `<p class="saved">Saved ${esc(prev.created_at.replace('T', ' '))}${prev.reviewer ? ' by ' + esc(prev.reviewer) : ''}: ${ACTION[prev.action].toLowerCase()}${prev.new_qid ? ' to ' + wdLink(prev.new_qid) : ''}.</p>` : ''}
-    <fieldset class="choices" aria-label="Decision">
-      ${Object.entries(ACTION).map(([a, l]) => `<label><input type="radio" name="action" value="${a}" ${d.action === a ? 'checked' : ''}>${r.qid ? l : { keep: 'Leave unlinked', relink: 'Add link' }[a] || l}</label>`).join('')}
-    </fieldset>
-    <div class="pane" data-for="relink">
-      <div class="inline">
-        <label class="field">New QID <input name="new_qid" value="${esc(d.new_qid || '')}" placeholder="Q123" pattern="Q[1-9][0-9]*"></label>
-        ${r.redirect_to ? `<button type="button" data-use="${esc(r.redirect_to)}">Use redirect target ${esc(r.redirect_to)}</button>` : ''}
+  <div class="side">
+    ${suggestion(r, proposal(r.id))}
+    <form class="decision" novalidate>
+      <h3>Decision</h3>
+      ${prev ? `<p class="saved">Saved ${esc(prev.created_at.replace('T', ' '))}${prev.reviewer ? ' by ' + esc(prev.reviewer) : ''}: ${esc(actionLabel(r, prev.action).toLowerCase())}${prev.new_qid ? ' ' + wdLink(prev.new_qid) : ''}.</p>` : ''}
+      <fieldset class="choices" aria-label="Decision">
+        ${ACTIONS.map((a, i) => `<label><span><input type="radio" name="action" value="${a}" ${d.action === a ? 'checked' : ''}>${esc(actionLabel(r, a))}</span><kbd>${i + 1}</kbd></label>`).join('')}
+      </fieldset>
+      <div class="pane" data-for="relink">
+        <div class="inline">
+          <label class="field">QID <input name="new_qid" value="${esc(d.new_qid || '')}" placeholder="Q123" autocomplete="off"></label>
+          ${r.redirect_to ? `<button type="button" data-use="${esc(r.redirect_to)}">Use ${esc(r.redirect_to)}</button>` : ''}
+        </div>
+        <div class="inline">
+          <label class="field">Search Wikidata <input name="q" value="${esc(newLabel(r))}"></label>
+          <button type="button" data-search>Search</button>
+        </div>
+        <p class="msg" data-search-msg></p>
+        <ul class="hits" data-hits></ul>
       </div>
-      <div class="inline">
-        <label class="field">Search Wikidata <input name="q" value="${esc(r.name.includes(',') ? newLabel(r) : r.name)}"></label>
-        <button type="button" data-search>Search</button>
+      <div class="pane" data-for="create">
+        <label class="field">Label <input name="label" value="${esc(prev?.label || newLabel(r))}"></label>
+        <div class="row2">
+          <label class="field">Language <select name="lang">${Object.keys(D.languages).map(l => `<option ${l === lang ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="field">Description <input name="description" value="${esc(prev?.description ?? T.descriptions[lang] ?? '')}"></label>
+        </div>
+        <label class="field">Source URL, used as reference <input name="source_url" type="url" value="${esc(prev?.source_url || r.input.record_url || '')}" placeholder="https://"></label>
+        <div data-dups></div>
       </div>
-      <div class="msg" data-search-msg></div>
-      <ul class="hits" data-hits></ul>
-    </div>
-    <div class="pane" data-for="create">
-      <label class="field">Label <input name="label" value="${esc(prev?.label || newLabel(r))}" required></label>
-      <div class="inline">
-        <label class="field">Language <select name="lang">${Object.keys(D.languages).map(l => `<option ${l === lang ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label class="field" style="flex:3">Description <input name="description" value="${esc(prev?.description ?? T.descriptions[lang] ?? '')}"></label>
-      </div>
-      <label class="field">Source URL, used as reference <input name="source_url" type="url" value="${esc(prev?.source_url || r.input.record_url || '')}" placeholder="https://"></label>
-      <div data-dups></div>
-    </div>
-    <label class="field">Note <textarea name="note" rows="2">${esc(prev?.note || '')}</textarea></label>
-    <p class="msg" data-msg></p>
-    <button class="primary" type="submit">Save decision</button>
-  </form>`;
-  el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
-  const f = el.querySelector('form');
+      <label class="field">Note <textarea name="note" rows="2">${esc(prev?.note || '')}</textarea></label>
+      <p class="msg" data-msg></p>
+      <div class="actions"><button class="primary" type="submit">Save decision</button><span class="muted"><kbd>Enter</kbd> saves, <kbd>↑</kbd> <kbd>↓</kbd> move</span></div>
+    </form>
+  </div></div>`;
+}
+
+function bind(r) {
+  const f = document.querySelector('.drawer form');
+  if (!f || !r) return;
+  const T = D.types[r.type];
   const sync = () => f.querySelectorAll('.pane').forEach(p => p.hidden = p.dataset.for !== f.elements.action.value);
   f.querySelectorAll('[name=action]').forEach(i => i.onchange = sync); sync();
   f.elements.lang.onchange = () => { if (!f.description.dataset.touched) f.description.value = T.descriptions[f.elements.lang.value] || ''; };
   f.description.oninput = () => f.description.dataset.touched = 1;
   f.querySelector('[data-use]')?.addEventListener('click', e => f.new_qid.value = e.target.dataset.use);
-  f.querySelector('[data-search]').onclick = () => searchInto(f, r, f.q.value, f.elements.lang.value || 'en');
-  f.q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); searchInto(f, r, f.q.value, 'en'); } };
-  el.querySelector('[data-accept]')?.addEventListener('click', () => {
-    const p = D.proposals[id], a = acceptAs(r, p);
+  const lang = (r.input.lang || 'en').toLowerCase();
+  f.querySelector('[data-search]').onclick = () => searchInto(f, r, f.q.value, lang);
+  f.q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); searchInto(f, r, f.q.value, lang); } };
+  document.querySelector('.drawer [data-accept]')?.addEventListener('click', () => {
+    const p = D.proposals[r.id], a = acceptAs(r, p);
     f.querySelector(`[name=action][value=${a.action}]`).checked = true;
     if (a.action === 'relink') f.new_qid.value = a.new_qid;
     f.dataset.suggested = JSON.stringify({ ...a, model: p.model });
@@ -366,32 +442,6 @@ function show(id, scroll = true) {
   };
 }
 
-// what accepting a proposal means: the current item -> keep; another item -> change link; NONE -> create
-function acceptAs(r, p) {
-  if (p.qid === 'NONE') return { action: 'create', new_qid: '' };
-  if (p.qid === r.qid && !['invalid', 'missing', 'redirect'].includes(r.status)) return { action: 'keep', new_qid: '' };
-  return { action: 'relink', new_qid: p.qid };
-}
-
-function proposalBox(r, p) {
-  if (!p) return '';
-  const RULE = { 'rule:identifier': 'rule: same identifier', 'rule:name+year': 'rule: same name and year', 'rule:no-candidates': 'rule: nothing found' };
-  const model = esc(RULE[p.model] || p.model.replace(/^llm:/, ''));
-  if (p.error) return `<section class="proposal"><h3>Suggestion<small>${model}</small></h3><p>No suggestion: ${esc(p.error)}</p></section>`;
-  const a = acceptAs(r, p);
-  const what = p.qid === 'NONE' ? 'None of the candidates is this entity; create an item.'
-    : a.action === 'keep' ? `The current link is correct: ${esc(p.label)} ${wdLink(p.qid)}.`
-    : `Link to ${esc(p.label)} ${wdLink(p.qid)}${(p.candidates.find(c => c.qid === p.qid) || {}).description ? ', ' + esc(p.candidates.find(c => c.qid === p.qid).description) : ''}.`;
-  return `<section class="proposal" aria-label="Suggestion">
-    <h3>Suggestion<small>${model}, confidence ${Math.round(p.confidence * 100)}%</small></h3>
-    <p>${what}</p>
-    ${p.evidence ? `<p class="evidence">${esc(p.evidence)}</p>` : ''}
-    ${p.candidates.length ? `<details><summary>${p.candidates.length} candidates considered</summary><ul>${p.candidates.map(c =>
-      `<li>${wdLink(c.qid)} ${esc(c.label)}${c.description ? ', ' + esc(c.description) : ''}${c.fits === false ? ' (other type)' : ''}</li>`).join('')}</ul></details>` : ''}
-    <button type="button" data-accept>Use this suggestion</button>
-  </section>`;
-}
-
 async function search(text, lang, type, ids = '') {
   const r = await fetch(`api/search?${new URLSearchParams({ q: text, lang, type, ids })}`);
   const j = await r.json();
@@ -400,7 +450,7 @@ async function search(text, lang, type, ids = '') {
 }
 
 function hitList(hits, button, r) {
-  return hits.map(h => `<li class="${h.fits === false ? 'misfit' : ''}"><span class="what">${esc(h.label || h.qid)} ${wdLink(h.qid)}<small>${esc(h.description || 'no description')}${h.by !== 'name' ? ', has ' + esc(h.by) : ''}${h.fits ? ', is a ' + esc(r.type) : ''}${h.qid === r.qid ? ', current link' : ''}</small></span>
+  return hits.map(h => `<li class="${h.fits === false ? 'misfit' : ''}"><span class="what">${esc(h.label || h.qid)} ${wdLink(h.qid)}<small>${esc(h.description || 'no description')}${h.by !== 'name' ? ', has ' + esc(h.by) : ''}${h.fits ? ', is a ' + esc(r.type) : h.fits === false ? ', other type' : ''}${h.qid === r.qid ? ', current link' : ''}</small></span>
     <button type="button" data-pick="${esc(h.qid)}">${button}</button></li>`).join('');
 }
 
@@ -409,7 +459,7 @@ async function searchInto(f, r, text, lang) {
   msg.className = 'msg'; msg.textContent = 'Searching Wikidata.'; ul.innerHTML = '';
   try {
     const hits = await search(text, lang, r.type);
-    msg.textContent = hits.length ? '' : 'No items found. Try another spelling, or create a new item.';
+    msg.textContent = hits.length ? '' : 'No items found. Try another spelling, or create an item.';
     ul.innerHTML = hitList(hits, 'Use', r);
     ul.onclick = e => { if (e.target.dataset.pick) f.new_qid.value = e.target.dataset.pick; };
   } catch (err) { msg.className = 'msg err'; msg.textContent = err.message; }
@@ -422,6 +472,7 @@ async function save(r, f) {
   const s = f.dataset.suggested && JSON.parse(f.dataset.suggested);
   if (s && s.action === body.action && (s.new_qid || '') === body.new_qid) body.suggested_by = s.model;
   if (!showSugg.checked) body.blind = '1';
+  if (body.action === 'relink' && !/^Q[1-9]\d*$/.test(body.new_qid)) { msg.className = 'msg err'; msg.textContent = 'Enter a QID, or choose one from the search.'; return; }
   if (body.action === 'create') {
     Object.assign(body, { label: f.label.value.trim(), lang: f.elements.lang.value, description: f.description.value.trim(), source_url: f.source_url.value.trim() });
     if (!body.label || !body.source_url) { msg.className = 'msg err'; msg.textContent = 'A new item needs a label and a source URL.'; return; }
@@ -430,15 +481,16 @@ async function save(r, f) {
       msg.className = 'msg'; msg.textContent = 'Checking Wikidata for duplicates.';
       const ids = Object.entries(r.input.ids).map(([c, v]) => `${D.identifiers[c]}:${v}`).join(',');
       let hits;
-      try { hits = (await search(body.label, body.lang, r.type, ids)).filter(h => h.fits !== false || h.by !== 'name'); } catch (err) { msg.className = 'msg err'; msg.textContent = err.message; return; }
+      try { hits = (await search(body.label, body.lang, r.type, ids)).filter(h => h.fits !== false || h.by !== 'name'); }
+      catch (err) { msg.className = 'msg err'; msg.textContent = err.message; return; }
       if (hits.length) {
         box.innerHTML = `<p class="msg err">${hits.length} existing ${hits.length === 1 ? 'item matches' : 'items match'} the label or identifiers. Link to one of them, or confirm that none is the same ${esc(r.type)}.</p>
           <ul class="hits">${hitList(hits, 'Link to this item', r)}</ul>
           <label class="check"><input type="checkbox" name="dup_ok" data-qids="${esc(hits.map(h => h.qid).join(', '))}"> None of these is the same ${esc(r.type)}</label>`;
         box.querySelector('.hits').onclick = e => {
           if (!e.target.dataset.pick) return;
-          f.querySelector('[name=action][value=relink]').checked = true; f.new_qid.value = e.target.dataset.pick;
-          f.querySelector('[name=action][value=relink]').dispatchEvent(new Event('change'));
+          const radio = f.querySelector('[name=action][value=relink]');
+          radio.checked = true; f.new_qid.value = e.target.dataset.pick; radio.dispatchEvent(new Event('change'));
         };
         msg.textContent = ''; return;
       }
@@ -452,8 +504,7 @@ async function save(r, f) {
   D.decisions[r.id] = j;
   const i = view.findIndex(x => x.id === r.id);
   const next = view.slice(i + 1).find(x => !D.decisions[x.id]) || view.find(x => !D.decisions[x.id]);
-  current = next?.id ?? r.id;
-  render();
+  select(next?.id ?? r.id);
 }
 
 load();
