@@ -120,6 +120,18 @@ button:disabled { opacity: .55; cursor: default; }
 .msg.err { color: var(--bad); }
 .saved { color: var(--ink-2); margin: 0; }
 .check { display: flex; gap: .4rem; align-items: baseline; }
+#wd-account { color: var(--ink-2); display: inline-flex; gap: .5rem; align-items: center; }
+dialog { border: 1px solid var(--line); border-radius: 2px; padding: 0; width: min(54rem, 94vw); max-height: 86vh; color: var(--ink); }
+dialog::backdrop { background: rgb(31 35 40 / .35); }
+dialog .dlg { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: 86vh; }
+dialog header, dialog footer { padding: .8rem 1rem; display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+dialog header { border-bottom: 1px solid var(--line); } dialog footer { border-top: 1px solid var(--line); justify-content: flex-end; }
+dialog h2 { font-size: 1.05rem; margin: 0; flex: 1; }
+dialog .body { overflow: auto; padding: .6rem 1rem; }
+dialog .item { border-bottom: 1px solid var(--line-2); padding: .5rem 0; }
+dialog pre { margin: .3rem 0 0 1.6rem; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; background: #f6f8f9; padding: .4rem .5rem; }
+dialog .skip { margin: .3rem 0 0 1.6rem; color: var(--ink-2); font-size: .85rem; }
+dialog .note { margin: 0 0 .4rem; color: var(--warn); }
 
 @media (max-width: 900px) {
   .drawer-in { grid-template-columns: minmax(0, 1fr); }
@@ -146,6 +158,8 @@ button:disabled { opacity: .55; cursor: default; }
   <span class="spacer"></span>
   <label><span data-t>Reviewer</span> <input id="reviewer" autocomplete="name"></label>
   <label><input type="checkbox" id="show-sugg"> <span data-t>Show suggestions</span></label>
+  <span id="wd-account"></span>
+  <button type="button" id="wd-send" hidden data-t>Send to Wikidata</button>
   <select id="ui-lang" aria-label="Interface language"><option value="en">English</option><option value="pl">Polski</option></select>
   <nav aria-label="Export"><span data-t>Export</span>
     <a href="api/export/decisions.csv" data-t>decisions</a>
@@ -163,6 +177,7 @@ button:disabled { opacity: .55; cursor: default; }
   <input type="search" id="q" placeholder="Filter by name, QID or identifier" aria-label="Filter">
   <span id="count"></span>
 </div>
+<dialog id="wd-dialog" aria-labelledby="wd-title"></dialog>
 <main id="work">
   <table class="list">
     <colgroup><col class="c-status"><col class="c-name"><col class="c-linked"><col class="c-isa"><col class="c-dec"></colgroup>
@@ -208,7 +223,17 @@ const PL = {
   '{n} existing items match the label or identifiers. Link to one of them, or confirm that none is the same {t}.':
     'Istniejące elementy zgodne z etykietą lub identyfikatorami: {n}. Należy powiązać z jednym z nich albo potwierdzić, że żaden nie jest tą encją.',
   'Link to this item': 'Powiąż z tym elementem', 'None of these is the same {t}': 'Żaden z nich nie jest tą encją',
-  'Confirm the duplicate check, or link to an existing item.': 'Wymagane potwierdzenie sprawdzenia duplikatów albo powiązanie z istniejącym elementem.'
+  'Confirm the duplicate check, or link to an existing item.': 'Wymagane potwierdzenie sprawdzenia duplikatów albo powiązanie z istniejącym elementem.',
+  'Send to Wikidata': 'Wyślij do Wikidaty', 'Log in with Wikimedia': 'Zaloguj przez Wikimedia', 'Log out': 'Wyloguj',
+  'Wikimedia: {u}': 'Wikimedia: {u}', 'Writing to Wikidata is not configured': 'Zapis do Wikidaty nie jest skonfigurowany',
+  'Preparing the edits.': 'Przygotowywanie edycji.', 'Edits on {host}': 'Edycje w {host}',
+  'No decisions with edits to send.': 'Brak decyzji z edycjami do wysłania.', 'Close': 'Zamknij', 'Cancel': 'Anuluj',
+  'Send {n} to {host}': 'Wyślij ({n}) do {host}', 'Sending.': 'Wysyłanie.',
+  'Test wiki: only labels and descriptions of new items are sent; property and item ids differ there, so statements are skipped.':
+    'Testowa wiki: wysyłane są tylko etykiety i opisy nowych elementów; identyfikatory właściwości i elementów są tam inne, więc deklaracje są pomijane.',
+  'Edits are made with the account {u} and cannot be undone from here.': 'Edycje są wykonywane z konta {u} i nie da się ich cofnąć z tego miejsca.',
+  'skipped on the test wiki:': 'pominięte na testowej wiki:', 'created {q}': 'utworzono {q}', 'edited {q}': 'zmieniono {q}',
+  'error: {e}': 'błąd: {e}', 'Sending stopped at the first error.': 'Wysyłanie zatrzymane przy pierwszym błędzie.'
 };
 const LANG = localStorage.getItem('linkreview-lang') || (navigator.language.startsWith('pl') ? 'pl' : 'en');
 const t = (s, v = {}) => ((LANG === 'pl' && PL[s]) || s).replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m);
@@ -536,7 +561,59 @@ async function save(r, f) {
   select(next?.id ?? r.id);
 }
 
+// ---- writing to Wikidata with the reviewer's Wikimedia account (server: wikiedit.py)
+let ME = null;
+const postJson = async (url, body) => {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+};
+async function loadMe() {
+  const r = await fetch('api/me');
+  ME = r.ok ? await r.json() : null;
+  const host = ME ? new URL(ME.site).host : '';
+  $('#wd-account').innerHTML = !ME ? '' : ME.user
+    ? `${t('Wikimedia: {u}', { u: esc(ME.user) })} <span>(${esc(host)})</span>` + (ME.owner_token ? '' : ` <button type="button" id="wd-logout">${t('Log out')}</button>`)
+    : ME.can_login ? `<a href="auth/login">${t('Log in with Wikimedia')}</a>` : t('Writing to Wikidata is not configured');
+  $('#wd-send').hidden = !ME?.user;
+  document.querySelector('#wd-logout')?.addEventListener('click', async () => { await postJson('auth/logout', {}); loadMe(); });
+}
+$('#wd-send').onclick = async () => {
+  const dlg = $('#wd-dialog'), host = new URL(ME.site).host;
+  const frame = (title, body, buttons) => { dlg.innerHTML = `<div class="dlg"><header><h2 id="wd-title">${title}</h2></header><div class="body">${body}</div><footer>${buttons}</footer></div>`; };
+  const close = `<button type="button" data-close>${t('Close')}</button>`;
+  dlg.onclick = e => { if (e.target.closest('[data-close]')) dlg.close(); };
+  frame(t('Edits on {host}', { host }), `<p>${t('Preparing the edits.')}</p>`, close); dlg.showModal();
+  let plan;
+  try { plan = await postJson('api/wikidata/preview', {}); } catch (err) { return frame(t('Edits on {host}', { host }), `<p class="msg err">${esc(err.message)}</p>`, close); }
+  if (!plan.items.length) return frame(t('Edits on {host}', { host }), `<p>${t('No decisions with edits to send.')}</p>`, close);
+  const send = n => `<button type="button" class="primary" data-send>${t('Send {n} to {host}', { n, host })}</button>`;
+  frame(t('Edits on {host}', { host }),
+    (plan.wiki === 'test' ? `<p class="note">${t('Test wiki: only labels and descriptions of new items are sent; property and item ids differ there, so statements are skipped.')}</p>` : '') +
+    `<p class="muted">${t('Edits are made with the account {u} and cannot be undone from here.', { u: esc(ME.user) })}</p>` +
+    plan.items.map(it => `<div class="item"><label class="check"><input type="checkbox" value="${esc(it.id)}" checked> <b>${esc(it.name)}</b> <span class="muted">${esc(it.id)}</span></label>
+      <pre>${esc(it.lines.filter(l => !it.skipped.includes(l)).join('\n'))}</pre>
+      ${it.skipped.length ? `<div class="skip">${t('skipped on the test wiki:')}<pre>${esc(it.skipped.join('\n'))}</pre></div>` : ''}</div>`).join(''),
+    `<button type="button" data-close>${t('Cancel')}</button>` + send(plan.items.length));
+  const boxes = () => [...dlg.querySelectorAll('.item input:checked')].map(i => i.value);
+  dlg.querySelector('.body').onchange = () => { const b = dlg.querySelector('[data-send]'); b.outerHTML = send(boxes().length); dlg.querySelector('[data-send]').disabled = !boxes().length; bindSend(); };
+  const bindSend = () => dlg.querySelector('[data-send]').onclick = async e => {
+    const ids = boxes(); e.target.disabled = true; e.target.textContent = t('Sending.');
+    try {
+      const res = await postJson('api/wikidata/send', { ids }), byId = Object.fromEntries(plan.items.map(i => [i.id, i.name]));
+      frame(t('Edits on {host}', { host }), res.results.map(r => `<div class="item"><b>${esc(byId[r.id])}</b> <span class="muted">${esc(r.id)}</span>: ` +
+        (r.ok ? [...r.created.map(q => t('created {q}', { q: `<a href="${ME.site}/wiki/${q}" target="_blank" rel="noopener">${q}</a>` })),
+                 ...r.edited.map(q => t('edited {q}', { q: `<a href="${ME.site}/wiki/${q}" target="_blank" rel="noopener">${q}</a>` }))].join(', ')
+              : `<span class="msg err">${t('error: {e}', { e: esc(r.error) })}</span>`) + '</div>').join('') +
+        (res.results.some(r => !r.ok) ? `<p class="msg err">${t('Sending stopped at the first error.')}</p>` : ''), close);
+    } catch (err) { frame(t('Edits on {host}', { host }), `<p class="msg err">${esc(err.message)}</p>`, close); }
+  };
+  bindSend();
+};
+
 load();
+loadMe();
 </script>
 </body>
 </html>
