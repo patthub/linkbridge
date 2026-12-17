@@ -3,8 +3,8 @@
 Check the Wikidata links of your data, see what needs fixing, and prepare the fixes for review.
 
 Status: early. Evaluation, review and LLM-assisted linking work; LLM-assisted data entry for new
-Wikidata items comes next. Nothing is ever written to Wikidata by this tool: fixes
-are exported for a human (QuickStatements, CSV).
+Wikidata items comes next. Fixes are exported for a human (QuickStatements, CSV), or sent to Wikidata
+from the review page with the reviewer's own Wikimedia account, after a preview (see below).
 
 ## Evaluate a CSV file
 
@@ -110,6 +110,32 @@ decisions, by source (each rule, the model) and for blind decisions, with mean t
 The `context` column of the input is passed to the model: for bibliographic data, for example the
 record title, co-authors, journal, year and source bibliography.
 
+## Writing to Wikidata (optional)
+
+The review page can send the edits that the decisions imply (new items, identifiers added to kept items;
+the same content as `quickstatements.txt`) to Wikidata with the reviewer's own Wikimedia account. Each
+send shows a preview first, edits go out one item at a time with `maxlag`, and every attempt is logged in
+`OUT/edits.jsonl` (user, wiki, lines, created or edited QIDs, error). QIDs of created items are filled in
+`link_fixes.csv`. Large batches belong to a bot account with a bot flag, after discussion on Wikidata.
+
+Account (environment variables only; nothing is stored on disk):
+
+- Testing, one person: register an owner-only OAuth 2.0 consumer on meta.wikimedia.org
+  (`Special:OAuthConsumerRegistration/propose/oauth2`, "This consumer is for use only by …") and set
+  `WIKIMEDIA_ACCESS_TOKEN` to its access token.
+- Several reviewers: register a consumer for others (reviewed by Wikimedia OAuth admins), with
+  "Client is confidential", callback `http://localhost:8765/auth/callback` (or `LINKREVIEW_CALLBACK`),
+  grants "Edit existing pages" and "Create, edit, and move pages"; set `WIKIMEDIA_CLIENT_ID` and
+  `WIKIMEDIA_CLIENT_SECRET`. The page shows "Log in with Wikimedia".
+
+Target: `LINKREVIEW_WIKI=test` (default, test.wikidata.org) or `LINKREVIEW_WIKI=wikidata`. Property and item
+ids on test.wikidata.org differ from Wikidata, so there only labels and descriptions of new items are sent.
+
+```bash
+WIKIMEDIA_ACCESS_TOKEN=... python -m linkreview serve out/        # test.wikidata.org
+LINKREVIEW_WIKI=wikidata WIKIMEDIA_ACCESS_TOKEN=... python -m linkreview serve out/
+```
+
 ## LLM configuration
 
 `linkreview/llm.py` connects any model: local (Ollama, LM Studio, llama.cpp, vLLM), Hugging Face Inference
@@ -118,7 +144,7 @@ Providers, OpenAI-compatible services, Anthropic. Configuration: `config/llm.exa
 ## Tests
 
 ```bash
-python tests/test_core.py && python tests/test_review.py && python tests/test_linker.py && python tests/test_llm.py
+python tests/test_core.py && python tests/test_review.py && python tests/test_linker.py && python tests/test_llm.py && python tests/test_wikiedit.py
 ```
 
 ## Example

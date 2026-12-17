@@ -1,12 +1,14 @@
 """Review step: decisions per entity, exports, Wikidata search, and the local web server for the review page.
 
 Decisions are appended to OUT_DIR/decisions.jsonl (one JSON object per line, never rewritten); the latest
-decision per entity id counts. Nothing is written to Wikidata: exports are drafts for a human.
+decision per entity id counts. Exports are drafts for a human; writing to Wikidata happens only from the review page,
+with the reviewer's own Wikimedia account, after a preview (see wikiedit.py).
 """
 import csv, io, json, re, threading, time, urllib.parse, urllib.request
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from . import core
+from . import core, wikiedit
 
 ACTIONS = ['keep', 'relink', 'unlink', 'create']
 FIELDS = ['id', 'action', 'new_qid', 'label', 'lang', 'description', 'source_url', 'dup_check', 'note', 'reviewer',
@@ -80,10 +82,11 @@ def export_decisions(results, decisions):
     return _csv(rows, ['id', 'name', 'type', 'qid', 'status'] + FIELDS[1:])
 
 
-def export_link_fixes(results, decisions):
-    """Changes for the source database: relink, unlink, create (new_qid filled in after the item exists)."""
-    rows = [{'id': r['id'], 'name': r['name'], 'old_qid': r['qid'], 'action': d['action'], 'new_qid': d['new_qid'],
-             'note': d['note']}
+def export_link_fixes(results, decisions, created=None):
+    """Changes for the source database: relink, unlink, create (new_qid: the item created from the review page, if any)."""
+    created = created or {}
+    rows = [{'id': r['id'], 'name': r['name'], 'old_qid': r['qid'], 'action': d['action'],
+             'new_qid': d['new_qid'] or (created.get(r['id'], '') if d['action'] == 'create' else ''), 'note': d['note']}
             for r in results if (d := decisions.get(r['id'])) and d['action'] != 'keep']
     return _csv(rows, ['id', 'name', 'old_qid', 'action', 'new_qid', 'note'])
 
@@ -174,8 +177,31 @@ def search(text, lang='en', ids=(), classes=(), api=_api, query=lambda q: core.s
     return list(found.values())
 
 
+SESSIONS, STATES = {}, set()   # ponytail: in memory, lost on restart (log in again); a store when hosted
+
+
 class Handler(BaseHTTPRequestHandler):
-    out_dir = types = None
+    out_dir = types = cfg = None
+
+    def session(self):
+        """(token, username) of the reviewer, or (None, None). An owner-only token stands for its owner."""
+        c = SimpleCookie(self.headers.get('Cookie', ''))
+        s = SESSIONS.get(c['lr_session'].value) if 'lr_session' in c else None
+        if s:
+            return s['token'], s['user']
+        if self.cfg['owner_token']:
+            if 'owner' not in SESSIONS:
+                SESSIONS['owner'] = {'token': self.cfg['owner_token'], 'user': wikiedit.username(self.cfg['owner_token'])}
+            return SESSIONS['owner']['token'], SESSIONS['owner']['user']
+        return None, None
+
+    def redirect(self, url, cookie=None):
+        self.send_response(302)
+        self.send_header('Location', url)
+        if cookie:
+            self.send_header('Set-Cookie', cookie)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
 
     def send(self, code, body, ctype='application/json; charset=utf-8', filename=None):
         data = body if isinstance(body, bytes) else (body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)).encode()
@@ -203,6 +229,30 @@ class Handler(BaseHTTPRequestHandler):
                                    'types': {k: {'identifiers': v.get('identifiers', []), 'years': v.get('years', {}),
                                                  'descriptions': v.get('descriptions', {}), 'name_order': v.get('name_order', '')}
                                              for k, v in t['types'].items()}})
+        if u.path == '/api/me':
+            try:
+                user = self.session()[1]
+            except Exception as e:
+                return self.send(502, {'error': f'Wikimedia login check failed: {e}'})
+            return self.send(200, {'wiki': self.cfg['wiki'], 'site': self.cfg['site'], 'user': user,
+                                   'can_login': bool(self.cfg['client_id']), 'owner_token': bool(self.cfg['owner_token'])})
+        if u.path == '/auth/login':
+            if not self.cfg['client_id']:
+                return self.send(400, {'error': 'no OAuth consumer configured (WIKIMEDIA_CLIENT_ID)'})
+            state = wikiedit.new_state()
+            STATES.add(state)
+            return self.redirect(wikiedit.login_url(self.cfg, state))
+        if u.path == '/auth/callback':
+            if q.get('state') not in STATES or 'code' not in q:
+                return self.send(400, {'error': 'login failed: unknown state or no code; start again from the review page'})
+            STATES.discard(q['state'])
+            try:
+                token = wikiedit.exchange(self.cfg, q['code'])
+                sid = wikiedit.new_state()
+                SESSIONS[sid] = {'token': token, 'user': wikiedit.username(token)}
+            except Exception as e:
+                return self.send(502, {'error': f'login failed: {e}'})
+            return self.redirect('/', f'lr_session={sid}; HttpOnly; SameSite=Lax; Path=/')
         if u.path == '/api/search':
             ids = [tuple(p.split(':', 1)) for p in q.get('ids', '').split(',') if re.fullmatch(r'P\d+:[^\s:]+', p)]
             try:
@@ -211,7 +261,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:   # network or Wikidata error: the page shows it
                 return self.send(502, {'error': f'Wikidata search failed: {e}'})
         exports = {'decisions.csv': lambda r, d: export_decisions(r, d),
-                   'link_fixes.csv': lambda r, d: export_link_fixes(r, d),
+                   'link_fixes.csv': lambda r, d: export_link_fixes(r, d, wikiedit.load_sent(self.out_dir)[1]),
                    'quickstatements.txt': lambda r, d: export_quickstatements(r, d, self.types)}
         name = u.path.removeprefix('/api/export/')
         if name in exports:
@@ -220,25 +270,51 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, {'error': 'not found'})
 
     def do_POST(self):
-        if self.path != '/api/decisions':
-            return self.send(404, {'error': 'not found'})
+        # only the review page itself: JSON body (a cross-site form cannot send it) and, if given, our own origin
+        origin = urllib.parse.urlparse(self.headers.get('Origin') or '').netloc
+        if not self.headers.get('Content-Type', '').startswith('application/json') or (origin and origin != self.headers.get('Host')):
+            return self.send(403, {'error': 'requests only from the review page'})
         try:
             body = json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0)) or b'{}')
         except json.JSONDecodeError:
             return self.send(400, {'error': 'invalid JSON'})
-        ids = {r['id'] for r in load_results(self.out_dir)}
-        d, err = save_decision(self.out_dir, body, ids, self.types)
-        self.send(400, {'error': err}) if err else self.send(200, d)
+        results = load_results(self.out_dir)
+        if self.path == '/api/decisions':
+            d, err = save_decision(self.out_dir, body, {r['id'] for r in results}, self.types)
+            return self.send(400, {'error': err}) if err else self.send(200, d)
+        if self.path == '/auth/logout':
+            c = SimpleCookie(self.headers.get('Cookie', ''))
+            if 'lr_session' in c:
+                SESSIONS.pop(c['lr_session'].value, None)
+            return self.send(200, {})
+        if self.path in ('/api/wikidata/preview', '/api/wikidata/send'):
+            items = wikiedit.plan(results, load_decisions(self.out_dir), self.types, self.cfg['wiki'], wikiedit.load_sent(self.out_dir)[0])
+            if body.get('ids') is not None:
+                items = [i for i in items if i['id'] in set(body['ids'])]
+            if self.path.endswith('preview'):
+                return self.send(200, {'wiki': self.cfg['wiki'], 'site': self.cfg['site'], 'items': items})
+            try:
+                token, user = self.session()
+            except Exception as e:
+                return self.send(502, {'error': f'Wikimedia login check failed: {e}'})
+            if not token:
+                return self.send(401, {'error': 'log in with Wikimedia first'})
+            try:
+                done = wikiedit.send(self.out_dir, items, wikiedit.Api(self.cfg['site'], token), user, self.cfg['wiki'])
+            except Exception as e:
+                return self.send(502, {'error': f'Wikidata: {e}'})
+            return self.send(200, {'site': self.cfg['site'], 'results': done})
+        self.send(404, {'error': 'not found'})
 
     def log_message(self, *a):
         pass
 
 
 def serve(out_dir, types, host='127.0.0.1', port=8765):
-    # ponytail: no login; bind to localhost only. Accounts come with the hosted version.
+    # ponytail: no accounts of our own; bind to localhost only. Wikimedia login only for writing to Wikidata.
     if not (Path(out_dir) / 'results.json').exists():
         raise SystemExit(f'{out_dir}/results.json not found: run "python -m linkreview evaluate" first')
-    Handler.out_dir, Handler.types = out_dir, types
+    Handler.out_dir, Handler.types, Handler.cfg = out_dir, types, wikiedit.config(port)
     server = ThreadingHTTPServer((host, port), Handler)
     print(f'review page: http://{host}:{port}/  (Ctrl+C to stop)')
     server.serve_forever()
