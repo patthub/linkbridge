@@ -123,7 +123,7 @@ def username(token, http=_http):
 
 class Api:
     def __init__(self, site, token, http=_http, sleep=time.sleep):
-        self.url, self.token, self.http, self.sleep = site + '/w/api.php', token, http, sleep
+        self.site, self.url, self.token, self.http, self.sleep = site, site + '/w/api.php', token, http, sleep
 
     def call(self, params, post=False, attempts=4):
         p = {**params, 'format': 'json', 'formatversion': 2, 'maxlag': 5}
@@ -142,8 +142,9 @@ class Api:
         return self.call({'action': 'query', 'meta': 'tokens'})['query']['tokens']['csrftoken']
 
 
-def plan(results, decisions, types, wiki, sent, today=None):
-    """Edits that the current decisions imply and that were not sent yet. One entry per decision."""
+def plan(results, decisions, types, wiki, sent, today=None, existing=None):
+    """Edits that the current decisions imply and that were not sent yet. One entry per decision.
+    existing(qid) -> {pid: set of values as in QuickStatements}: statements an existing item already has are left out."""
     from .review import quickstatements
     today = today or time.strftime('%Y-%m-%d')
     out = []
@@ -155,6 +156,13 @@ def plan(results, decisions, types, wiki, sent, today=None):
         if not lines:
             continue
         edits, skipped = parse(lines), []
+        if existing and wiki != 'test':
+            for e in edits:
+                if e['qid']:
+                    have = existing(e['qid'])
+                    skipped += [f'{e["qid"]}\t{p}\t{v}' for p, v, _ in e['claims'] if v in have.get(p, ())]
+                    e['claims'] = [c for c in e['claims'] if c[1] not in have.get(c[0], ())]
+            edits = [e for e in edits if e['qid'] is None or e['claims'] or e['labels'] or e['descriptions']]
         if wiki == 'test':   # ids differ on test.wikidata.org: send labels and descriptions of new items only
             skipped = [l for l in lines if not re.match(r'(CREATE|LAST\t[LD][a-z])', l)]
             edits = [e for e in edits if e['qid'] is None]
@@ -170,7 +178,7 @@ def load_sent(out_dir):
     f = Path(out_dir) / 'edits.jsonl'
     for line in (f.read_text(encoding='utf-8').splitlines() if f.exists() else []):
         e = json.loads(line)
-        if e.get('ok'):
+        if e.get('ok') and 'item' not in e:   # edits of existing items from the panel are not decisions
             sent[e['id']] = e['decided_at']
             created.update({e['id']: q for q in e.get('created', [])})
     return sent, created
@@ -203,3 +211,129 @@ def send(out_dir, items, api, user, wiki, log=print):
 
 def new_state():
     return secrets.token_urlsafe(24)
+
+
+# ---- existing items: read, change, check for edit conflicts
+
+def get_item(site, qid, http=_http):
+    """Entity JSON of one item (labels, descriptions, aliases, claims, lastrevid) from the given wiki."""
+    j = http(site + '/w/api.php?' + urllib.parse.urlencode({'action': 'wbgetentities', 'ids': qid, 'format': 'json',
+                                                              'props': 'info|labels|descriptions|aliases|claims'}))
+    e = j.get('entities', {}).get(qid)
+    if not e or 'missing' in e:
+        raise ValueError(f'{qid} not found')
+    if 'redirects' in e or e.get('id') != qid:
+        raise ValueError(f'{qid} redirects to {e.get("id")}; edit that item')
+    return e
+
+
+def labels(site, ids, langs='en|pl', http=_http):
+    """{id: (label, datatype)} for items and properties, in batches of 50."""
+    out = {}
+    ids = sorted(set(ids))
+    for i in range(0, len(ids), 50):
+        j = http(site + '/w/api.php?' + urllib.parse.urlencode({'action': 'wbgetentities', 'ids': '|'.join(ids[i:i + 50]),
+                                                                  'props': 'labels|datatype', 'languages': langs, 'format': 'json'}))
+        for k, e in j.get('entities', {}).items():
+            l = e.get('labels', {})
+            out[k] = ((l.get('en') or l.get('pl') or next(iter(l.values()), {})).get('value', ''), e.get('datatype', ''))
+    return out
+
+
+def qs_value(dv):
+    """API datavalue -> value as written in QuickStatements (the form the page edits); None if not supported."""
+    t, v = dv.get('type'), dv.get('value')
+    if t == 'wikibase-entityid':
+        return v.get('id')
+    if t == 'string':
+        return f'"{v}"'
+    if t == 'monolingualtext':
+        return f'{v["language"]}:"{v["text"]}"'
+    if t == 'time':
+        return f'{v["time"]}/{v["precision"]}'
+    return None
+
+
+def existing_values(entity):
+    return {p: {qs_value(c['mainsnak']['datavalue']) for c in cs if c['mainsnak'].get('datavalue')}
+            for p, cs in entity.get('claims', {}).items()}
+
+
+VALUE_TYPES = {'wikibase-item': 'item', 'string': 'string', 'external-id': 'string', 'url': 'string',
+               'monolingualtext': 'monolingualtext', 'time': 'time'}
+
+
+def changes_data(entity, changes, today=None):
+    """Page changes -> wbeditentity data for an existing item. Changed claims keep their qualifiers and references.
+    changes: {'op': 'label'|'description', 'lang', 'value' ('' removes)}, {'op': 'add', 'property', 'value', 'source_url'},
+             {'op': 'set', 'claim', 'value'}, {'op': 'rank', 'claim', 'rank'}, {'op': 'remove', 'claim'}"""
+    today = today or time.strftime('%Y-%m-%d')
+    by_id = {c['id']: c for cs in entity.get('claims', {}).values() for c in cs}
+    data, claims = {}, {}
+    for ch in changes:
+        op = ch.get('op')
+        if op in ('label', 'description'):
+            lang, val = ch['lang'], ch.get('value', '').strip()
+            if not re.fullmatch(r'[a-z]{2,3}(-[a-z]+)*', lang) or re.search(r'[\t\n]', val):
+                raise ValueError(f'{op}: invalid language or text')
+            data.setdefault(op + 's', {})[lang] = {'language': lang, 'value': val} if val else {'language': lang, 'remove': ''}
+        elif op == 'add':
+            if not re.fullmatch(r'P[1-9]\d*', ch.get('property', '')):
+                raise ValueError('add: a property id such as P236 is required')
+            c = {'type': 'statement', 'rank': 'normal', 'mainsnak': _snak(ch['property'], ch['value'])}
+            if ch.get('source_url'):
+                if not re.fullmatch(r'https?://\S+', ch['source_url']):
+                    raise ValueError('add: the source URL must be http(s)')
+                c['references'] = [{'snaks': {'P854': [_snak('P854', f'"{ch["source_url"]}"')],
+                                              'P813': [_snak('P813', f'+{today}T00:00:00Z/11')]}}]
+            claims[f'new{len(claims)}'] = c
+        elif op in ('set', 'rank', 'remove'):
+            old = by_id.get(ch.get('claim'))
+            if not old:
+                raise ValueError(f'{op}: statement {ch.get("claim")} not on the item (reload it)')
+            if op == 'remove':
+                claims[old['id']] = {'id': old['id'], 'remove': ''}
+                continue
+            c = json.loads(json.dumps(claims.get(old['id'], old)))   # copy, keeps qualifiers and references
+            if op == 'set':
+                c['mainsnak'] = _snak(old['mainsnak']['property'], ch['value'])
+            elif ch.get('rank') in ('preferred', 'normal', 'deprecated'):
+                c['rank'] = ch['rank']
+            else:
+                raise ValueError('rank must be preferred, normal or deprecated')
+            claims[old['id']] = c
+        else:
+            raise ValueError(f'unknown change {op}')
+    if claims:
+        data['claims'] = list(claims.values())
+    if not data:
+        raise ValueError('no changes')
+    return data
+
+
+def describe_change(ch, names):
+    """One line for the preview and the log."""
+    n = lambda p: f'{names.get(p, ("", ""))[0] or p} ({p})'
+    op = ch['op']
+    if op in ('label', 'description'):
+        return f'{op} [{ch["lang"]}]: ' + (f'"{ch["value"]}"' if ch.get('value') else 'remove')
+    if op == 'add':
+        return f'add {n(ch["property"])}: {ch["value"]}' + (f' (source {ch["source_url"]})' if ch.get('source_url') else '')
+    return {'set': f'change statement {ch["claim"]} to {ch.get("value")}', 'rank': f'rank of {ch["claim"]}: {ch.get("rank")}',
+            'remove': f'remove statement {ch["claim"]}'}[op]
+
+
+def send_item(out_dir, qid, changes, baserevid, api, user, wiki, entity_id='', today=None):
+    """Edit one existing item; baserevid makes Wikidata refuse the edit if the item changed since it was read."""
+    entry = {'time': time.strftime('%Y-%m-%dT%H:%M:%S'), 'user': user, 'wiki': wiki, 'id': entity_id or f'item:{qid}',
+             'decided_at': '', 'item': qid, 'changes': changes, 'created': [], 'edited': []}
+    try:
+        data = changes_data(get_item(api.site, qid, api.http), changes, today)
+        api.call({'action': 'wbeditentity', 'id': qid, 'data': json.dumps(data, ensure_ascii=False), 'baserevid': baserevid,
+                  'token': api.csrf(), 'summary': f'linkreview: edit from review' + (f' ({entity_id})' if entity_id else '')}, post=True)
+        entry.update(ok=True, edited=[qid])
+    except Exception as err:
+        entry.update(ok=False, error=str(err))
+    with (Path(out_dir) / 'edits.jsonl').open('a', encoding='utf-8') as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + '\n')
+    return entry
