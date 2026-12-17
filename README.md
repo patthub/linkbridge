@@ -129,6 +129,10 @@ Account (environment variables only; nothing is stored on disk):
   grants "Edit existing pages" and "Create, edit, and move pages"; set `WIKIMEDIA_CLIENT_ID` and
   `WIKIMEDIA_CLIENT_SECRET`. The page shows "Log in with Wikimedia".
 
+The account must be exempt from CAPTCHA, which the API cannot answer: on Wikidata autoconfirmed (4 days and
+50 edits) or the `confirmed` right from an administrator; on test.wikidata.org 4 days and 10 edits. Otherwise
+Wikidata refuses each edit with "Incorrect or missing CAPTCHA".
+
 Target: `LINKREVIEW_WIKI=test` (default, test.wikidata.org) or `LINKREVIEW_WIKI=wikidata`. Property and item
 ids on test.wikidata.org differ from Wikidata, so there only labels and descriptions of new items are sent.
 
