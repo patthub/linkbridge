@@ -31,6 +31,7 @@ lt = "Q9083"
 
 [types.person]
 classes = ["Q5"]                               # human
+class_labels = { Q5 = "human" }                 # choices for "instance of" (P31) of new items; the first is the default
 identifiers = ["viaf", "isni", "gnd", "lc", "nkc", "bn", "bne", "orcid"]
 years = { birth_year = "P569", death_year = "P570" }
 name_order = "last_first"                      # "Nowak, Jan" is also compared as "Jan Nowak"; label of a new item: "Jan Nowak"
@@ -40,6 +41,7 @@ context_properties = ["P569", "P570", "P106", "P27", "P19", "P1412"]
 
 [types.periodical]
 classes = ["Q1002697", "Q41298", "Q11032", "Q737498", "Q5633421"]   # periodical, magazine, newspaper, academic/scientific journal
+class_labels = { Q1002697 = "periodical", Q41298 = "magazine", Q11032 = "newspaper", Q737498 = "academic journal", Q5633421 = "scientific journal" }
 identifiers = ["issn", "viaf"]
 years = { start_year = "P571" }
 title_property = "P1476"                        # new items also get the name as title (monolingual text)

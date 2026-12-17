@@ -99,7 +99,8 @@ table.cmp { width: 100%; border-collapse: collapse; table-layout: fixed; backgro
 .choices label:has(input:focus-visible) { outline: 2px solid var(--act); outline-offset: 1px; }
 kbd { font: inherit; font-size: .8rem; color: var(--ink-2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 2px; padding: 0 .3rem; background: var(--surface); }
 .pane { display: grid; gap: .5rem; }
-.pane[hidden] { display: none; }
+.pane[hidden], .field[hidden] { display: none; }
+.row-inst { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; }
 .field { display: grid; gap: .15rem; color: var(--ink-2); }
 .field input, .field select, .field textarea { color: var(--ink); width: 100%; }
 .row2 { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: .5rem; }
@@ -233,7 +234,9 @@ const PL = {
     'Testowa wiki: wysyłane są tylko etykiety i opisy nowych elementów; identyfikatory właściwości i elementów są tam inne, więc deklaracje są pomijane.',
   'Edits are made with the account {u} and cannot be undone from here.': 'Edycje są wykonywane z konta {u} i nie da się ich cofnąć z tego miejsca.',
   'skipped on the test wiki:': 'pominięte na testowej wiki:', 'created {q}': 'utworzono {q}', 'edited {q}': 'zmieniono {q}',
-  'error: {e}': 'błąd: {e}', 'Sending stopped at the first error.': 'Wysyłanie zatrzymane przy pierwszym błędzie.'
+  'error: {e}': 'błąd: {e}', 'Instance of (P31)': 'Jest to (P31)', 'other QID': 'inny QID', 'QID of the class': 'QID klasy',
+  'Enter the QID of the class, such as Q1002697.': 'Wymagany QID klasy, np. Q1002697.', 'human': 'człowiek', 'magazine': 'magazyn',
+  'newspaper': 'gazeta', 'academic journal': 'czasopismo akademickie', 'scientific journal': 'czasopismo naukowe', 'Sending stopped at the first error.': 'Wysyłanie zatrzymane przy pierwszym błędzie.'
 };
 const LANG = localStorage.getItem('linkreview-lang') || (navigator.language.startsWith('pl') ? 'pl' : 'en');
 const t = (s, v = {}) => ((LANG === 'pl' && PL[s]) || s).replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m);
@@ -418,7 +421,7 @@ function suggestion(r, p) {
 
 function drawer(r) {
   const prev = D.decisions[r.id], d = prev || suggested(r), T = D.types[r.type];
-  const lang = (prev?.lang || r.input.lang || 'en').toLowerCase();
+  const lang = (prev?.lang || r.input.lang || 'en').toLowerCase(), inst = prev?.instance_of || T.classes[0];
   return `<div class="drawer-in">
   <div>
     <h2>${esc(r.name)}</h2>
@@ -459,6 +462,11 @@ function drawer(r) {
           <label class="field">${t('Language')} <select name="lang">${Object.keys(D.languages).map(l => `<option ${l === lang ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <label class="field">${t('Description')} <input name="description" value="${esc(prev?.description ?? T.descriptions[lang] ?? '')}"></label>
         </div>
+        <div class="row-inst">
+          <label class="field">${t('Instance of (P31)')} <select name="instance_sel">${T.classes.map(q => `<option value="${q}" ${q === inst ? 'selected' : ''}>${esc(t(T.class_labels[q] || q))} (${q})</option>`).join('')}
+            <option value="other" ${inst && !T.classes.includes(inst) ? 'selected' : ''}>${t('other QID')}</option></select></label>
+          <label class="field" data-other-instance>${t('QID of the class')} <input name="instance_other" placeholder="Q123" value="${esc(inst && !T.classes.includes(inst) ? inst : '')}"></label>
+        </div>
         <label class="field">${t('Source URL, used as reference')} <input name="source_url" type="url" value="${esc(prev?.source_url || r.input.record_url || '')}" placeholder="https://"></label>
         <div data-dups></div>
       </div>
@@ -477,6 +485,8 @@ function bind(r) {
   f.querySelectorAll('[name=action]').forEach(i => i.onchange = sync); sync();
   f.elements.lang.onchange = () => { if (!f.description.dataset.touched) f.description.value = T.descriptions[f.elements.lang.value] || ''; };
   f.description.oninput = () => f.description.dataset.touched = 1;
+  const other = () => f.querySelector('[data-other-instance]').hidden = f.elements.instance_sel.value !== 'other';
+  f.elements.instance_sel.onchange = other; other();
   f.querySelector('[data-use]')?.addEventListener('click', e => f.new_qid.value = e.target.dataset.use);
   const lang = (r.input.lang || 'en').toLowerCase();
   f.querySelector('[data-search]').onclick = () => searchInto(f, r, f.q.value, lang);
@@ -528,7 +538,9 @@ async function save(r, f) {
   if (!showSugg.checked) body.blind = '1';
   if (body.action === 'relink' && !/^Q[1-9]\d*$/.test(body.new_qid)) { msg.className = 'msg err'; msg.textContent = t('Enter a QID, or choose one from the search.'); return; }
   if (body.action === 'create') {
-    Object.assign(body, { label: f.label.value.trim(), lang: f.elements.lang.value, description: f.description.value.trim(), source_url: f.source_url.value.trim() });
+    Object.assign(body, { label: f.label.value.trim(), lang: f.elements.lang.value, description: f.description.value.trim(), source_url: f.source_url.value.trim(),
+      instance_of: f.elements.instance_sel.value === 'other' ? f.elements.instance_other.value.trim().toUpperCase() : f.elements.instance_sel.value });
+    if (!/^Q[1-9]\d*$/.test(body.instance_of)) { msg.className = 'msg err'; msg.textContent = t('Enter the QID of the class, such as Q1002697.'); return; }
     if (!body.label || !body.source_url) { msg.className = 'msg err'; msg.textContent = t('A new item needs a label and a source URL.'); return; }
     const box = f.querySelector('[data-dups]'), ok = box.querySelector('[name=dup_ok]');
     if (!ok) {
