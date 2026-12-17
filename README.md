@@ -80,10 +80,28 @@ choose one candidate or NONE, with confidence and evidence. The model cannot pro
 the candidate list. Proposals go to `out/proposals.jsonl` and appear on the review page with
 "Use this suggestion"; a decision saved from a suggestion records the model in `suggested_by`.
 
+The linker is built for a small local model (tested: Gemma 4 E2B, 4-bit, llama.cpp on a laptop):
+
+- Rules first, no model call: exactly one candidate of the expected type has an identifier from the
+  dataset (`rule:identifier`), or has the same name with an agreeing year (`rule:name+year`). A year
+  conflict blocks a rule. Each proposal records what decided it.
+- Constrained output: the reply must follow a JSON schema whose `qid` can only be one of the candidates
+  or NONE (llama.cpp, Ollama, vLLM, OpenAI-compatible servers; a server that rejects the schema is asked
+  again without it, and the reply is still checked against the list).
+- Audit: each proposal records the model, the prompt version (hash of the instructions), time and tokens;
+  `out/llm_log.jsonl` keeps the full prompt and reply of every model call.
+- `--candidates N` limits the candidates shown to the model; `--no-rules` sends every entity to the model.
+- Server-specific options go to `[llm.extra]`, e.g. Gemma's thinking off (see `config/llm.example.toml`).
+  On a first test, thinking off was about 7 times faster, but the model then guessed an item where with
+  thinking it answered NONE; measure both on your data.
+
+Blind review: with "Show suggestions" unchecked on the review page, proposals are hidden and the decisions
+saved are marked `blind`. `score` reports these separately: they are the independent measure of the linker.
+
 `score` reports accuracy, precision and recall of NONE for the linker and for a baseline without a
 model (first candidate of the expected type whose label matches the name), and candidate recall (how
-often the item chosen by the reviewer was among the candidates). Decisions accepted from a
-suggestion are counted separately, as they are not independent of it.
+often the item chosen by the reviewer was among the candidates). Results are given for all
+decisions, by source (each rule, the model) and for blind decisions, with mean time and tokens per model call.
 
 The `context` column of the input is passed to the model: for bibliographic data, for example the
 record title, co-authors, journal, year and source bibliography.

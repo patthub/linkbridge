@@ -33,6 +33,7 @@ header h1 span { font-weight: 400; color: var(--ink-2); }
 .progress meter { width: 9rem; height: .5rem; }
 header nav { margin-left: auto; display: flex; gap: 1rem; font-size: .85rem; align-items: baseline; }
 header label { font-size: .85rem; color: var(--ink-2); }
+header input[type=checkbox] { width: auto; vertical-align: -1px; }
 header input { width: 9rem; padding: .15rem .35rem; border: 1px solid var(--rule); background: #fff; border-radius: 3px; }
 
 main { display: grid; grid-template-columns: minmax(16rem, 23rem) 1fr; height: calc(100% - 3.1rem); }
@@ -138,6 +139,7 @@ button:disabled { opacity: .5; cursor: default; }
   <h1>Link review <span id="dataset"></span></h1>
   <div class="progress"><meter id="meter" min="0" max="1" value="0"></meter><span id="count"></span></div>
   <nav>
+    <label><input type="checkbox" id="show-sugg"> Show suggestions</label>
     <label>Reviewer <input id="reviewer" autocomplete="name"></label>
     <a href="api/export/decisions.csv">Decisions</a>
     <a href="api/export/link_fixes.csv">Link changes</a>
@@ -179,6 +181,11 @@ let D, current = null, view = [];
 const reviewer = $('#reviewer');
 reviewer.value = localStorage.getItem('linkreview-reviewer') || '';
 reviewer.onchange = () => localStorage.setItem('linkreview-reviewer', reviewer.value.trim());
+// hidden suggestions: decisions saved meanwhile are marked blind and can be used to measure the linker
+const showSugg = $('#show-sugg');
+showSugg.checked = localStorage.getItem('linkreview-show-suggestions') !== '0';
+showSugg.onchange = () => { localStorage.setItem('linkreview-show-suggestions', showSugg.checked ? '1' : '0'); render(); };
+const proposal = id => showSugg.checked ? D.proposals[id] : null;
 
 async function load() {
   const r = await fetch('api/data');
@@ -216,7 +223,7 @@ function render() {
   $('#count').textContent = `${done} decided, ${open} need review`;
   $('#list').innerHTML = view.map(r => {
     const d = D.decisions[r.id];
-    const p = D.proposals[r.id];
+    const p = proposal(r.id);
     const tag = d ? `, ${ACTION[d.action].toLowerCase()}${d.new_qid ? ' ' + esc(d.new_qid) : ''}`
       : p && !p.error ? `, suggested ${p.qid === 'NONE' ? 'none' : esc(p.qid)}` : '';
     return `<li role="option" data-id="${esc(r.id)}" aria-selected="${r.id === current}" class="${SEVERE.has(r.status) ? 'bad' : ''} ${d ? 'done' : ''}">
@@ -303,12 +310,12 @@ function show(id, scroll = true) {
       <th scope="row">${f}</th><td>${a || '<span class="empty">none</span>'}</td><td class="wd">${b}</td></tr>`).join('')}</tbody>
   </table>
   <div class="legend"><span><span class="v">≠</span> differs</span><span><span class="a">+</span> can be added to Wikidata</span></div>
-  ${proposalBox(r, D.proposals[id])}
+  ${proposalBox(r, proposal(id))}
   <form class="decision" novalidate>
     <h3>Decision</h3>
     ${prev ? `<p class="saved">Saved ${esc(prev.created_at.replace('T', ' '))}${prev.reviewer ? ' by ' + esc(prev.reviewer) : ''}: ${ACTION[prev.action].toLowerCase()}${prev.new_qid ? ' to ' + wdLink(prev.new_qid) : ''}.</p>` : ''}
     <fieldset class="choices" aria-label="Decision">
-      ${Object.entries(ACTION).map(([a, l]) => `<label><input type="radio" name="action" value="${a}" ${d.action === a ? 'checked' : ''}>${r.qid || a !== 'keep' ? l : 'Leave unlinked'}</label>`).join('')}
+      ${Object.entries(ACTION).map(([a, l]) => `<label><input type="radio" name="action" value="${a}" ${d.action === a ? 'checked' : ''}>${r.qid ? l : { keep: 'Leave unlinked', relink: 'Add link' }[a] || l}</label>`).join('')}
     </fieldset>
     <div class="pane" data-for="relink">
       <div class="inline">
@@ -368,7 +375,8 @@ function acceptAs(r, p) {
 
 function proposalBox(r, p) {
   if (!p) return '';
-  const model = esc(p.model.replace(/^llm:/, ''));
+  const RULE = { 'rule:identifier': 'rule: same identifier', 'rule:name+year': 'rule: same name and year', 'rule:no-candidates': 'rule: nothing found' };
+  const model = esc(RULE[p.model] || p.model.replace(/^llm:/, ''));
   if (p.error) return `<section class="proposal"><h3>Suggestion<small>${model}</small></h3><p>No suggestion: ${esc(p.error)}</p></section>`;
   const a = acceptAs(r, p);
   const what = p.qid === 'NONE' ? 'None of the candidates is this entity; create an item.'
@@ -413,6 +421,7 @@ async function save(r, f) {
   if (body.action !== 'relink') body.new_qid = '';
   const s = f.dataset.suggested && JSON.parse(f.dataset.suggested);
   if (s && s.action === body.action && (s.new_qid || '') === body.new_qid) body.suggested_by = s.model;
+  if (!showSugg.checked) body.blind = '1';
   if (body.action === 'create') {
     Object.assign(body, { label: f.label.value.trim(), lang: f.elements.lang.value, description: f.description.value.trim(), source_url: f.source_url.value.trim() });
     if (!body.label || !body.source_url) { msg.className = 'msg err'; msg.textContent = 'A new item needs a label and a source URL.'; return; }

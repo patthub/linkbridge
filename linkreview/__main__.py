@@ -1,7 +1,7 @@
 """python -m linkreview evaluate INPUT.csv [-o OUT_DIR] [--type TYPE] [--map field=column,...] [--types types.toml] [--limit N]
 python -m linkreview serve OUT_DIR [--port 8765]
 python -m linkreview export OUT_DIR
-python -m linkreview link OUT_DIR [--limit N] [--status wrong_type,unlinked] [--redo] [--config config/llm.toml]
+python -m linkreview link OUT_DIR [--limit N] [--status wrong_type,unlinked] [--redo] [--candidates 8] [--no-rules] [--config ...]
 python -m linkreview score OUT_DIR
 
 evaluate: checks each link against Wikidata (read-only), writes OUT_DIR/results.csv, results.json, summary.json.
@@ -39,6 +39,8 @@ def main(argv=None):
     lk.add_argument('--status', default='', help='only these statuses, e.g. wrong_type,unlinked')
     lk.add_argument('--redo', action='store_true', help='also entities that already have a proposal')
     lk.add_argument('--config', help='LLM config file (default: config/llm.toml or LLM_* variables)')
+    lk.add_argument('--candidates', type=int, default=linker.MAX_CANDIDATES, help='candidates shown to the model')
+    lk.add_argument('--no-rules', action='store_true', help='send every entity to the model (for comparisons)')
     lk.add_argument('--types')
     sc = sub.add_parser('score', help='compare proposals with the decisions')
     sc.add_argument('out')
@@ -51,7 +53,7 @@ def main(argv=None):
         cfg = llm.load_config(x.config)
         print(llm.status(cfg), file=sys.stderr)
         n = linker.run(x.out, types, cfg, [s for s in x.status.split(',') if s], x.limit, x.redo,
-                       log=lambda m: print(m, file=sys.stderr))
+                       log=lambda m: print(m, file=sys.stderr), max_candidates=x.candidates, rules=not x.no_rules)
         print(f'{n} proposals -> {x.out}/proposals.jsonl', file=sys.stderr)
         return
     if x.cmd == 'score':
