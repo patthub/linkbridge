@@ -96,7 +96,8 @@ The linker is built for a small local model (tested: Gemma 4 E2B, 4-bit, llama.c
   thinking it answered NONE; measure both on your data.
 
 Blind review: with "Show suggestions" unchecked on the review page, proposals are hidden and the decisions
-saved are marked `blind`. `score` reports these separately: they are the independent measure of the linker.
+saved are marked `blind`. Decisions made before the linker ran count as blind too. `score` reports these
+separately: they are the independent measure of the linker.
 
 `score` reports accuracy, precision and recall of NONE for the linker and for a baseline without a
 model (first candidate of the expected type whose label matches the name), and candidate recall (how

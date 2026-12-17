@@ -114,5 +114,9 @@ with tempfile.TemporaryDirectory() as d:
     assert s['linker'] == {'n': 2, 'accuracy': 1.0, 'none_precision': 1.0, 'none_recall': 1.0}, s
     assert s['baseline']['accuracy'] == 0.5, s   # m1: baseline takes the first fitting 'Panorama (Katowice)'
     assert s['by_source'] == {'model': {'n': 2, 'accuracy': 1.0, 'none_precision': 1.0, 'none_recall': 1.0}}, s
+    props['m1']['created_at'] = '2000-01-01T00:00:00'           # a proposal older than the decision: not independent
+    assert linker.score(R, review.load_decisions(d), props, types)['blind']['linker']['n'] == 1
+    props['m1']['created_at'] = '2999-01-01T00:00:00'           # decision made before the proposal: independent
+    assert linker.score(R, review.load_decisions(d), props, types)['blind']['linker']['n'] == 2
     assert s['blind']['linker']['n'] == 1 and s['model_calls']['n'] == 1, s   # only m1's model call reported time and tokens
 print('ok')
