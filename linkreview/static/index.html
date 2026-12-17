@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link review</title>
+<style>
+:root {
+  --paper: #eef0ec;      /* archival board, cool */
+  --sheet: #fbfbf8;
+  --ink: #1e2a30;        /* blue-black */
+  --ink-2: #5b676c;
+  --rule: #c8cec9;
+  --rubric: #a3302a;     /* variants only */
+  --ochre: #85640f;      /* present here, absent in Wikidata */
+  --link: #1c5b85;
+  --agree: #3b6e4c;
+  --serif: "Iowan Old Style", Charter, "Bitstream Charter", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--paper); color: var(--ink); font: 15px/1.45 var(--sans); }
+a { color: var(--link); }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+
+header { display: flex; align-items: baseline; gap: 1.5rem; flex-wrap: wrap; padding: .7rem 1.25rem;
+  border-bottom: 1px solid var(--rule); background: var(--sheet); }
+header h1 { font: 600 1.05rem/1.2 var(--serif); margin: 0; }
+header h1 span { font-weight: 400; color: var(--ink-2); }
+.progress { display: flex; align-items: center; gap: .6rem; color: var(--ink-2); font-size: .85rem; }
+.progress meter { width: 9rem; height: .5rem; }
+header nav { margin-left: auto; display: flex; gap: 1rem; font-size: .85rem; align-items: baseline; }
+header label { font-size: .85rem; color: var(--ink-2); }
+header input { width: 9rem; padding: .15rem .35rem; border: 1px solid var(--rule); background: #fff; border-radius: 3px; }
+
+main { display: grid; grid-template-columns: minmax(16rem, 23rem) 1fr; height: calc(100% - 3.1rem); }
+
+/* queue */
+#queue { border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; }
+.filters { padding: .8rem 1rem .6rem; display: grid; gap: .5rem; border-bottom: 1px solid var(--rule); }
+.filters input[type=search] { width: 100%; padding: .35rem .5rem; border: 1px solid var(--rule); border-radius: 3px; background: #fff; }
+.filters .row { display: flex; gap: .5rem; }
+.filters select { flex: 1; padding: .25rem; border: 1px solid var(--rule); border-radius: 3px; background: #fff; font-size: .85rem; }
+#list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+#list li { padding: .4rem 1rem .4rem 1.35rem; cursor: pointer; border-bottom: 1px solid #e2e6e2; position: relative; }
+#list li:hover { background: #e6e9e4; }
+#list li[aria-selected=true] { background: var(--sheet); box-shadow: inset 3px 0 0 var(--ink); }
+#list .n { font-family: var(--serif); font-size: 1rem; display: block; }
+#list .s { font-size: .8rem; color: var(--ink-2); }
+#list .s b { font-weight: 500; }
+#list li.bad .s b { color: var(--rubric); }
+#list li.done::before { content: "✓"; position: absolute; left: .45rem; top: .55rem; color: var(--agree); font-size: .85rem; }
+.hint { font-size: .75rem; color: var(--ink-2); padding: .4rem 1rem; border-top: 1px solid var(--rule); }
+kbd { font: inherit; border: 1px solid var(--rule); border-radius: 3px; padding: 0 .25rem; background: #fff; }
+
+/* collation */
+#detail { overflow-y: auto; padding: 1.6rem 2.2rem 3rem; }
+#detail > * { max-width: 52rem; }
+.entity h2 { font: 400 1.9rem/1.15 var(--serif); margin: 0 0 .3rem; }
+.meta { color: var(--ink-2); font-size: .85rem; display: flex; gap: 1rem; flex-wrap: wrap; }
+.context { font-family: var(--serif); line-height: 1.6; max-width: 40rem; margin: .8rem 0 0; }
+
+table.collation { width: 100%; border-collapse: collapse; margin: 1.6rem 0 .6rem; font-family: var(--serif); font-size: 1rem;
+  background: var(--sheet); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.collation th, .collation td { text-align: left; vertical-align: top; padding: .55rem .8rem; border-bottom: 1px solid #e0e4df; }
+.collation thead th { font: 500 .8rem/1.3 var(--sans); color: var(--ink-2); border-bottom: 1px solid var(--rule); }
+.collation tbody th { font: 400 .85rem/1.5 var(--sans); color: var(--ink-2); width: 9.5rem; }
+.collation td.mark { width: 2.2rem; padding-right: 0; font: 600 1.05rem/1.3 var(--serif); text-align: center; }
+.collation tr.variant td.mark { color: var(--rubric); }
+.collation tr.variant td:not(.mark) { color: var(--rubric); }
+.collation tr.absent td.mark { color: var(--ochre); }
+.collation tr.absent td.wd { color: var(--ochre); font-style: italic; }
+.collation .more { color: var(--ink-2); font-size: .85rem; }
+.empty { color: var(--ink-2); font-style: italic; }
+.legend { font-size: .8rem; color: var(--ink-2); display: flex; gap: 1.2rem; margin-bottom: 1.6rem; }
+.legend .v { color: var(--rubric); font-family: var(--serif); font-weight: 600; }
+.legend .a { color: var(--ochre); font-family: var(--serif); font-weight: 600; }
+
+/* decision */
+fieldset { border: 0; padding: 0; margin: 0; }
+.decision h3 { font: 600 1.05rem var(--serif); margin: 0 0 .6rem; }
+.choices { display: flex; flex-wrap: wrap; border: 1px solid var(--ink); border-radius: 4px; width: max-content; max-width: 100%; overflow: hidden; }
+.choices label { padding: .4rem .9rem; cursor: pointer; border-right: 1px solid var(--ink); font-size: .9rem; background: #fff; }
+.choices label:last-child { border-right: 0; }
+.choices input { position: absolute; opacity: 0; }
+.choices label:has(input:checked) { background: var(--ink); color: #fff; }
+.choices label:has(input:focus-visible) { outline: 2px solid var(--link); outline-offset: -4px; }
+.pane { margin: 1rem 0; display: grid; gap: .7rem; max-width: 40rem; }
+.pane[hidden] { display: none; }
+.field { display: grid; gap: .2rem; font-size: .85rem; color: var(--ink-2); }
+.field input, .field select, .field textarea { padding: .4rem .5rem; border: 1px solid var(--rule); border-radius: 3px; background: #fff; color: var(--ink); font-size: .95rem; }
+.inline { display: flex; gap: .5rem; align-items: end; }
+.inline .field { flex: 1; }
+button { padding: .4rem .9rem; border: 1px solid var(--ink); background: #fff; border-radius: 3px; cursor: pointer; }
+button.primary { background: var(--ink); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+.hits:empty { display: none; }
+.decision > .field { max-width: 40rem; margin-top: 1rem; }
+.hits { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.hits li { display: flex; gap: .8rem; align-items: baseline; padding: .45rem 0; border-bottom: 1px solid var(--rule); }
+.hits .what { flex: 1; font-family: var(--serif); }
+.hits li.misfit .what { color: var(--ink-2); }
+.hits .what small { display: block; font-family: var(--sans); color: var(--ink-2); }
+.hits button { padding: .15rem .6rem; font-size: .85rem; }
+.msg { font-size: .9rem; min-height: 1.3rem; }
+.msg.err { color: var(--rubric); }
+.check { display: flex; gap: .5rem; align-items: baseline; font-size: .9rem; }
+.saved { font-size: .85rem; color: var(--ink-2); margin: 0 0 .8rem; }
+.blank { color: var(--ink-2); padding: 3rem 0; font-family: var(--serif); font-size: 1.1rem; }
+
+@media (max-width: 760px) {
+  main { grid-template-columns: 1fr; height: auto; }
+  #queue { border-right: 0; border-bottom: 1px solid var(--rule); max-height: 45vh; }
+  #detail { padding: 1.2rem 1rem 3rem; }
+  header nav { margin-left: 0; }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .choices label { border-bottom: 1px solid var(--ink); text-align: center; }
+  .choices label:nth-child(2n) { border-right: 0; }
+  .choices label:nth-last-child(-n+2) { border-bottom: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #detail.enter { animation: in .18s ease-out; }
+  @keyframes in { from { opacity: .4; } }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Link review <span id="dataset"></span></h1>
+  <div class="progress"><meter id="meter" min="0" max="1" value="0"></meter><span id="count"></span></div>
+  <nav>
+    <label>Reviewer <input id="reviewer" autocomplete="name"></label>
+    <a href="api/export/decisions.csv">Decisions</a>
+    <a href="api/export/link_fixes.csv">Link changes</a>
+    <a href="api/export/quickstatements.txt">QuickStatements</a>
+  </nav>
+</header>
+<main>
+  <section id="queue" aria-label="Entities">
+    <div class="filters">
+      <input type="search" id="q" placeholder="Search name, QID or identifier" aria-label="Search">
+      <div class="row">
+        <select id="f-status" aria-label="Status"></select>
+        <select id="f-type" aria-label="Type"></select>
+        <select id="f-dec" aria-label="Decision">
+          <option value="">Any decision</option><option value="open">Not decided</option><option value="done">Decided</option>
+        </select>
+      </div>
+    </div>
+    <ul id="list" role="listbox" aria-label="Entities"></ul>
+    <div class="hint"><kbd>j</kbd> <kbd>k</kbd> next and previous, <kbd>/</kbd> search</div>
+  </section>
+  <section id="detail" aria-live="polite"><p class="blank">Loading results.</p></section>
+</main>
+
+<script>
+const STATUS = {
+  invalid: 'Invalid QID', missing: 'Item missing', wrong_type: 'Wrong type', conflict: 'Conflicting data',
+  redirect: 'Redirect', name_mismatch: 'Name differs', unlinked: 'Not linked', ok: 'No issues'
+};
+const SEVERE = new Set(['invalid', 'missing', 'wrong_type', 'conflict']);
+const ACTION = { keep: 'Keep link', relink: 'Change link', unlink: 'Remove link', create: 'Create item' };
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const wdLink = q => `<a href="https://www.wikidata.org/wiki/${esc(q)}" target="_blank" rel="noopener">${esc(q)}</a>`;
+const today = () => new Date().toISOString().slice(0, 10);
+const cleanId = v => String(v).replace(/\s+/g, '').toUpperCase();
+
+let D, current = null, view = [];
+const reviewer = $('#reviewer');
+reviewer.value = localStorage.getItem('linkreview-reviewer') || '';
+reviewer.onchange = () => localStorage.setItem('linkreview-reviewer', reviewer.value.trim());
+
+async function load() {
+  const r = await fetch('api/data');
+  if (!r.ok) { $('#detail').innerHTML = '<p class="blank">The results could not be loaded. Check that the server is running.</p>'; return; }
+  D = await r.json();
+  $('#dataset').textContent = D.dataset;
+  document.title = `Link review: ${D.dataset}`;
+  const by = {};
+  D.results.forEach(r => by[r.status] = (by[r.status] || 0) + 1);
+  const open = D.results.filter(r => r.status !== 'ok').length;
+  $('#f-status').innerHTML = `<option value="issues">Needs review (${open})</option><option value="">All (${D.results.length})</option>` +
+    Object.keys(STATUS).filter(s => by[s]).map(s => `<option value="${s}">${STATUS[s]} (${by[s]})</option>`).join('');
+  const types = [...new Set(D.results.map(r => r.type))];
+  $('#f-type').innerHTML = '<option value="">All types</option>' + types.map(t => `<option>${esc(t)}</option>`).join('');
+  $('#f-type').hidden = types.length < 2;
+  for (const id of ['#q', '#f-status', '#f-type', '#f-dec']) $(id).addEventListener('input', () => render());
+  render();
+}
+
+function matches(r) {
+  const s = $('#f-status').value, t = $('#f-type').value, d = $('#f-dec').value, dec = D.decisions[r.id];
+  if (s === 'issues' ? r.status === 'ok' : s && r.status !== s) return false;
+  if (t && r.type !== t) return false;
+  if (d === 'open' ? dec : d === 'done' && !dec) return false;
+  const words = $('#q').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = [r.id, r.name, r.qid, r.wd_label, r.classes, ...Object.values(r.input.ids), dec?.new_qid].join(' ').toLowerCase();
+  return words.every(w => hay.includes(w));
+}
+
+function render() {
+  const order = Object.keys(STATUS);
+  view = D.results.filter(matches).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.name.localeCompare(b.name));
+  const done = Object.keys(D.decisions).length, open = D.results.filter(r => r.status !== 'ok').length;
+  $('#meter').max = Math.max(open, 1); $('#meter').value = Math.min(done, open);
+  $('#count').textContent = `${done} decided, ${open} need review`;
+  $('#list').innerHTML = view.map(r => {
+    const d = D.decisions[r.id];
+    const tag = d ? `, ${ACTION[d.action].toLowerCase()}${d.new_qid ? ' ' + esc(d.new_qid) : ''}` : '';
+    return `<li role="option" data-id="${esc(r.id)}" aria-selected="${r.id === current}" class="${SEVERE.has(r.status) ? 'bad' : ''} ${d ? 'done' : ''}">
+      <span class="n">${esc(r.name)}</span><span class="s"><b>${STATUS[r.status]}</b>${tag}</span></li>`;
+  }).join('') || '<li class="empty">Nothing matches these filters.</li>';
+  if (!view.some(r => r.id === current)) current = view[0]?.id ?? null;
+  show(current, false);
+}
+
+$('#list').addEventListener('click', e => { const li = e.target.closest('li[data-id]'); if (li) show(li.dataset.id); });
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, select')) return;
+  if (e.key === '/') { e.preventDefault(); $('#q').focus(); }
+  if (e.key === 'j' || e.key === 'k') {
+    const i = view.findIndex(r => r.id === current) + (e.key === 'j' ? 1 : -1);
+    if (view[i]) show(view[i].id);
+  }
+});
+
+function rows(r) {
+  // [field, your value, Wikidata value, kind]  kind: variant | absent | ''
+  const T = D.types[r.type], wd = r.wd || {}, out = [];
+  const issue = k => r.issues.includes(k + ':');
+  const linked = r.qid && !['invalid', 'missing', 'redirect'].includes(r.status);
+  let state = '';
+  if (r.status === 'redirect') state = `redirects to ${wdLink(r.redirect_to)}`;
+  if (r.status === 'missing') state = 'deleted or does not exist';
+  if (r.status === 'invalid') state = 'not a QID';
+  out.push(['Linked item', r.qid ? (r.status === 'invalid' ? esc(r.qid) : wdLink(r.qid)) : '', state, state ? 'variant' : '']);
+  if (!linked) return out;
+  const others = (wd.labels || []).filter(l => l !== r.wd_label);
+  out.push(['Name', esc(r.name), esc(r.wd_label) + (others.length ? ` <span class="more" title="${esc(others.join('\n'))}">and ${others.length} more labels</span>` : ''),
+    issue('name_mismatch') ? 'variant' : '']);
+  out.push(['Is a', esc(r.type), esc(r.classes) || '<span class="empty">no class</span>', issue('wrong_type') ? 'variant' : '']);
+  const onlyWd = [];
+  for (const c of T.identifiers) {
+    const mine = r.input.ids[c], theirs = (wd.ids || {})[c] || [];
+    if (!mine) { if (theirs.length) onlyWd.push(c.toUpperCase()); continue; }
+    const kind = mine && theirs.length && !theirs.map(cleanId).includes(cleanId(mine)) ? 'variant' : mine && !theirs.length ? 'absent' : '';
+    out.push([`${c.toUpperCase()} (${D.identifiers[c]})`, esc(mine || ''), theirs.length ? esc(theirs.join(', ')) : 'not in Wikidata', kind]);
+  }
+  if (onlyWd.length) out.push(['Other identifiers', '<span class="empty"></span>', `<span class="more">${esc(onlyWd.join(', '))}</span>`, '']);
+  for (const [c, pid] of Object.entries(T.years)) {
+    const mine = r.input.years[c], theirs = (wd.years || {})[c] || [];
+    if (!mine && !theirs.length) continue;
+    const kind = mine && theirs.length && theirs.every(y => Math.abs(+mine - y) > 1) ? 'variant' : mine && !theirs.length ? 'absent' : '';
+    out.push([`${c.replace('_', ' ')} (${pid})`, esc(mine || ''), theirs.length ? esc(theirs.join(', ')) : 'not in Wikidata', kind]);
+  }
+  return out;
+}
+
+function suggested(r) {
+  if (r.status === 'redirect') return { action: 'relink', new_qid: r.redirect_to };
+  if (['invalid', 'missing', 'wrong_type', 'unlinked'].includes(r.status)) return { action: 'relink', new_qid: '' };
+  return { action: 'keep', new_qid: '' };
+}
+
+function newLabel(r) {
+  const m = D.types[r.type].name_order === 'last_first' && r.name.match(/^([^,]+),\s*(.+)$/);
+  return m ? `${m[2]} ${m[1]}` : r.name;
+}
+
+function show(id, scroll = true) {
+  current = id;
+  document.querySelectorAll('#list li[data-id]').forEach(li => {
+    li.setAttribute('aria-selected', li.dataset.id === id);
+    if (scroll && li.dataset.id === id) li.scrollIntoView({ block: 'nearest' });
+  });
+  const r = D.results.find(x => x.id === id), el = $('#detail');
+  if (!r) { el.innerHTML = '<p class="blank">Select an entity on the left.</p>'; return; }
+  const prev = D.decisions[id], d = prev || suggested(r), T = D.types[r.type];
+  const lang = (prev?.lang || r.input.lang || 'en').toLowerCase();
+  const rs = rows(r);
+  el.innerHTML = `
+  <div class="entity">
+    <h2>${esc(r.name)}</h2>
+    <div class="meta"><span>${esc(r.type)}</span><span>${esc(r.id)}</span>
+      ${r.input.record_url ? `<a href="${esc(r.input.record_url)}" target="_blank" rel="noopener">Open record</a>` : ''}</div>
+    ${r.input.context ? `<p class="context">${esc(r.input.context)}</p>` : ''}
+  </div>
+  <table class="collation">
+    <thead><tr><td class="mark"></td><th scope="col">Field</th><th scope="col">Your data</th><th scope="col">Wikidata</th></tr></thead>
+    <tbody>${rs.map(([f, a, b, k]) => `<tr class="${k}"><td class="mark">${k === 'variant' ? '≠' : k === 'absent' ? '+' : ''}</td>
+      <th scope="row">${f}</th><td>${a || '<span class="empty">none</span>'}</td><td class="wd">${b}</td></tr>`).join('')}</tbody>
+  </table>
+  <div class="legend"><span><span class="v">≠</span> differs</span><span><span class="a">+</span> can be added to Wikidata</span></div>
+  <form class="decision" novalidate>
+    <h3>Decision</h3>
+    ${prev ? `<p class="saved">Saved ${esc(prev.created_at.replace('T', ' '))}${prev.reviewer ? ' by ' + esc(prev.reviewer) : ''}: ${ACTION[prev.action].toLowerCase()}${prev.new_qid ? ' to ' + wdLink(prev.new_qid) : ''}.</p>` : ''}
+    <fieldset class="choices" aria-label="Decision">
+      ${Object.entries(ACTION).map(([a, l]) => `<label><input type="radio" name="action" value="${a}" ${d.action === a ? 'checked' : ''}>${r.qid || a !== 'keep' ? l : 'Leave unlinked'}</label>`).join('')}
+    </fieldset>
+    <div class="pane" data-for="relink">
+      <div class="inline">
+        <label class="field">New QID <input name="new_qid" value="${esc(d.new_qid || '')}" placeholder="Q123" pattern="Q[1-9][0-9]*"></label>
+        ${r.redirect_to ? `<button type="button" data-use="${esc(r.redirect_to)}">Use redirect target ${esc(r.redirect_to)}</button>` : ''}
+      </div>
+      <div class="inline">
+        <label class="field">Search Wikidata <input name="q" value="${esc(r.name.includes(',') ? newLabel(r) : r.name)}"></label>
+        <button type="button" data-search>Search</button>
+      </div>
+      <div class="msg" data-search-msg></div>
+      <ul class="hits" data-hits></ul>
+    </div>
+    <div class="pane" data-for="create">
+      <label class="field">Label <input name="label" value="${esc(prev?.label || newLabel(r))}" required></label>
+      <div class="inline">
+        <label class="field">Language <select name="lang">${Object.keys(D.languages).map(l => `<option ${l === lang ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field" style="flex:3">Description <input name="description" value="${esc(prev?.description ?? T.descriptions[lang] ?? '')}"></label>
+      </div>
+      <label class="field">Source URL, used as reference <input name="source_url" type="url" value="${esc(prev?.source_url || r.input.record_url || '')}" placeholder="https://"></label>
+      <div data-dups></div>
+    </div>
+    <label class="field">Note <textarea name="note" rows="2">${esc(prev?.note || '')}</textarea></label>
+    <p class="msg" data-msg></p>
+    <button class="primary" type="submit">Save decision</button>
+  </form>`;
+  el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
+  const f = el.querySelector('form');
+  const sync = () => f.querySelectorAll('.pane').forEach(p => p.hidden = p.dataset.for !== f.elements.action.value);
+  f.querySelectorAll('[name=action]').forEach(i => i.onchange = sync); sync();
+  f.elements.lang.onchange = () => { if (!f.description.dataset.touched) f.description.value = T.descriptions[f.elements.lang.value] || ''; };
+  f.description.oninput = () => f.description.dataset.touched = 1;
+  f.querySelector('[data-use]')?.addEventListener('click', e => f.new_qid.value = e.target.dataset.use);
+  f.querySelector('[data-search]').onclick = () => searchInto(f, r, f.q.value, f.elements.lang.value || 'en');
+  f.q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); searchInto(f, r, f.q.value, 'en'); } };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const b = f.querySelector('button.primary');
+    b.disabled = true;
+    try { await save(r, f); } finally { b.disabled = false; }
+  };
+}
+
+async function search(text, lang, type, ids = '') {
+  const r = await fetch(`api/search?${new URLSearchParams({ q: text, lang, type, ids })}`);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+
+function hitList(hits, button, r) {
+  return hits.map(h => `<li class="${h.fits === false ? 'misfit' : ''}"><span class="what">${esc(h.label || h.qid)} ${wdLink(h.qid)}<small>${esc(h.description || 'no description')}${h.by !== 'name' ? ', has ' + esc(h.by) : ''}${h.fits ? ', is a ' + esc(r.type) : ''}${h.qid === r.qid ? ', current link' : ''}</small></span>
+    <button type="button" data-pick="${esc(h.qid)}">${button}</button></li>`).join('');
+}
+
+async function searchInto(f, r, text, lang) {
+  const msg = f.querySelector('[data-search-msg]'), ul = f.querySelector('[data-hits]');
+  msg.className = 'msg'; msg.textContent = 'Searching Wikidata.'; ul.innerHTML = '';
+  try {
+    const hits = await search(text, lang, r.type);
+    msg.textContent = hits.length ? '' : 'No items found. Try another spelling, or create a new item.';
+    ul.innerHTML = hitList(hits, 'Use', r);
+    ul.onclick = e => { if (e.target.dataset.pick) f.new_qid.value = e.target.dataset.pick; };
+  } catch (err) { msg.className = 'msg err'; msg.textContent = err.message; }
+}
+
+async function save(r, f) {
+  const msg = f.querySelector('[data-msg]');
+  const body = { id: r.id, action: f.elements.action.value, new_qid: f.new_qid.value.trim().toUpperCase(), note: f.note.value, reviewer: reviewer.value.trim() };
+  if (body.action === 'create') {
+    Object.assign(body, { label: f.label.value.trim(), lang: f.elements.lang.value, description: f.description.value.trim(), source_url: f.source_url.value.trim() });
+    if (!body.label || !body.source_url) { msg.className = 'msg err'; msg.textContent = 'A new item needs a label and a source URL.'; return; }
+    const box = f.querySelector('[data-dups]'), ok = box.querySelector('[name=dup_ok]');
+    if (!ok) {
+      msg.className = 'msg'; msg.textContent = 'Checking Wikidata for duplicates.';
+      const ids = Object.entries(r.input.ids).map(([c, v]) => `${D.identifiers[c]}:${v}`).join(',');
+      let hits;
+      try { hits = (await search(body.label, body.lang, r.type, ids)).filter(h => h.fits !== false || h.by !== 'name'); } catch (err) { msg.className = 'msg err'; msg.textContent = err.message; return; }
+      if (hits.length) {
+        box.innerHTML = `<p class="msg err">${hits.length} existing ${hits.length === 1 ? 'item matches' : 'items match'} the label or identifiers. Link to one of them, or confirm that none is the same ${esc(r.type)}.</p>
+          <ul class="hits">${hitList(hits, 'Link to this item', r)}</ul>
+          <label class="check"><input type="checkbox" name="dup_ok" data-qids="${esc(hits.map(h => h.qid).join(', '))}"> None of these is the same ${esc(r.type)}</label>`;
+        box.querySelector('.hits').onclick = e => {
+          if (!e.target.dataset.pick) return;
+          f.querySelector('[name=action][value=relink]').checked = true; f.new_qid.value = e.target.dataset.pick;
+          f.querySelector('[name=action][value=relink]').dispatchEvent(new Event('change'));
+        };
+        msg.textContent = ''; return;
+      }
+      body.dup_check = `none found (${today()})`;
+    } else if (!ok.checked) { msg.className = 'msg err'; msg.textContent = 'Confirm the duplicate check, or link to an existing item.'; return; }
+    else body.dup_check = `reviewed: ${ok.dataset.qids} (${today()})`;
+  }
+  const res = await fetch('api/decisions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await res.json();
+  if (!res.ok) { msg.className = 'msg err'; msg.textContent = j.error; return; }
+  D.decisions[r.id] = j;
+  const i = view.findIndex(x => x.id === r.id);
+  const next = view.slice(i + 1).find(x => !D.decisions[x.id]) || view.find(x => !D.decisions[x.id]);
+  current = next?.id ?? r.id;
+  render();
+}
+
+load();
+</script>
+</body>
+</html>

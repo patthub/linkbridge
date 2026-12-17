@@ -58,16 +58,16 @@ def user_agent():
     return f'linkreview/0.1 ({contact or "contact not set: LINKREVIEW_CONTACT"})'
 
 
-def sparql(query):
+def sparql(query, timeout=120, attempts=4):
     """Wikidata Query Service, POST, retries on 429 and 5xx."""
     data = urllib.parse.urlencode({'query': query, 'format': 'json'}).encode()
-    for attempt in range(4):
+    for attempt in range(attempts):
         req = urllib.request.Request(WDQS, data, {'User-Agent': user_agent(), 'Accept': 'application/sparql-results+json'})
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 return [{k: v['value'] for k, v in b.items()} for b in json.load(r)['results']['bindings']]
         except urllib.error.HTTPError as e:
-            if e.code not in (429, 500, 502, 503, 504) or attempt == 3:
+            if e.code not in (429, 500, 502, 503, 504) or attempt == attempts - 1:
                 raise
             time.sleep(int(e.headers.get('Retry-After') or 0) or 10 * (attempt + 1))
     return []
@@ -136,14 +136,18 @@ def name_forms(name, t):
 
 
 def similarity(name, labels, t):
-    best, best_label = 0.0, ''
+    """Best (score, label). Ties go to the label closest to the name as written (diacritics, case)."""
+    best, best_label = (0.0, 0.0), ''
+    raw = {name.casefold()} | ({f'{name.split(",", 1)[1]} {name.split(",", 1)[0]}'.strip().casefold()}
+                               if t.get('name_order') == 'last_first' and ',' in name else set())
     for f in name_forms(name, t):
-        for l in labels:
+        for l in sorted(labels):
             n = norm(l)
             s = 1.0 if f == n or sorted(f.split()) == sorted(n.split()) else difflib.SequenceMatcher(None, f, n).ratio()
-            if s > best:
-                best, best_label = s, l
-    return round(best, 3), best_label
+            key = (s, max(difflib.SequenceMatcher(None, r, l.casefold()).ratio() + (l == l.strip() and l[:1].isupper()) * .01 for r in raw))
+            if key > best:
+                best, best_label = key, l
+    return round(best[0], 3), best_label
 
 
 def clean_id(v):
@@ -155,6 +159,9 @@ def evaluate(e, info, ancestors, types):
     t, issues, suggestions = types['types'][e['type']], [], []
     out = {'id': e['id'], 'name': e['name'], 'type': e['type'], 'qid': e['qid'], 'wd_label': '', 'classes': '',
            'is_a': '', 'similarity': '', 'redirect_to': ''}
+    # for the review page (results.json only): the input fields and what Wikidata has for the same fields
+    out['input'] = {k: e.get(k, '') for k in ['ids', 'years', 'context', 'record_url', 'lang']}
+    out['wd'] = {}
     if not e['qid']:
         issues.append(('unlinked', 'no QID in the input'))
     elif not QID.fullmatch(e['qid']):
@@ -168,6 +175,10 @@ def evaluate(e, info, ancestors, types):
             issues.append(('missing', 'item deleted or does not exist'))
         else:
             out['classes'] = '; '.join(l or c for c, l in i['classes'].items())
+            out['wd'] = {'labels': sorted(i['labels'])[:20],
+                         'ids': {c: sorted(i['props'].get(p, ())) for c, p in types['identifiers'].items() if i['props'].get(p)},
+                         'years': {c: sorted({y for y in map(year_of, i['props'].get(p, ())) if y is not None})
+                                   for c, p in t.get('years', {}).items() if i['props'].get(p)}}
             ok = any(set(t['classes']) & (ancestors.get(c, set()) | {c}) for c in i['classes'])
             if not ok:
                 # organization before place: libraries, companies and the like often have coordinates too
@@ -207,10 +218,12 @@ COLUMNS = ['id', 'name', 'type', 'qid', 'status', 'issues', 'suggestions', 'wd_l
 
 
 def write(results, out_dir):
+    """results.csv (flat), results.json (with input and Wikidata values, read by the review page), summary.json."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    (out / 'results.json').write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding='utf-8')
     with (out / 'results.csv').open('w', encoding='utf-8', newline='') as f:
-        w = csv.DictWriter(f, COLUMNS)
+        w = csv.DictWriter(f, COLUMNS, extrasaction='ignore')
         w.writeheader(); w.writerows(results)
     summary = {}
     for r in results:

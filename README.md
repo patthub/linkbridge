@@ -2,8 +2,8 @@
 
 Check the Wikidata links of your data, see what needs fixing, and prepare the fixes for review.
 
-Status: early. Step 1 (input + evaluation) works; review, LLM-assisted decisions and LLM-assisted
-data entry for new Wikidata items come next. Nothing is ever written to Wikidata by this tool: fixes
+Status: early. Evaluation and review work; LLM-assisted linking (candidate choice from the entity's
+context) and LLM-assisted data entry for new Wikidata items come next. Nothing is ever written to Wikidata by this tool: fixes
 are exported for a human (QuickStatements, CSV).
 
 ## Evaluate a CSV file
@@ -39,6 +39,32 @@ Output: `out/results.csv` (one row per entity) and `out/summary.json`. Status pe
 
 `suggestions` lists identifiers from the input that the Wikidata item lacks.
 
+## Review the results
+
+```bash
+python -m linkreview serve out/          # http://127.0.0.1:8765/
+python -m linkreview export out/         # or the export links on the page
+```
+
+The review page lists the entities that need review, most severe first, and compares each entity
+with its Wikidata item field by field: `≠` marks a value that differs, `+` an identifier that the
+item lacks. Decisions per entity:
+
+| decision | |
+|---|---|
+| keep link | the link is correct; identifiers missing in Wikidata go to QuickStatements |
+| change link | another QID, entered or chosen from a Wikidata search (items of the expected type first) |
+| remove link | no Wikidata item fits and none should be created |
+| create item | label, language, description, source URL; saving first searches Wikidata for duplicates by label and identifiers, and requires a choice: link to a found item, or confirm that none is the same |
+
+Decisions are appended to `out/decisions.jsonl`; the latest per entity counts, earlier ones stay as history.
+Exports: `decisions.csv` (all decisions), `link_fixes.csv` (changes for your database: relink, unlink,
+create), `quickstatements.txt` (CREATE blocks with references, identifiers to add to kept items).
+QuickStatements output is a draft: review it before running it under your Wikidata account.
+
+The server binds to 127.0.0.1 and has no login; it is meant for one machine. Hosting for several
+reviewers needs accounts and is planned.
+
 ## LLM (optional)
 
 `linkreview/llm.py` connects any model: local (Ollama, LM Studio, llama.cpp, vLLM), Hugging Face Inference
@@ -47,7 +73,7 @@ Providers, OpenAI-compatible services, Anthropic. Configuration: `config/llm.exa
 ## Tests
 
 ```bash
-python tests/test_core.py && python tests/test_llm.py
+python tests/test_core.py && python tests/test_review.py && python tests/test_llm.py
 ```
 
 ## Example
