@@ -10,6 +10,7 @@ Configuration (environment only; tokens and secrets are never written to disk):
   WIKIMEDIA_CLIENT_SECRET
   LINKREVIEW_CALLBACK       callback registered with the consumer, default http://localhost:PORT/auth/callback
   WIKIMEDIA_ACCESS_TOKEN    instead of the login flow: access token of an owner-only consumer (one person, testing)
+  WIKIMEDIA_ACCESS_TOKEN_FILE  the same, read from a file (keep it outside any repository, readable only by you)
 
 On test.wikidata.org property and item ids differ from Wikidata, so only labels and descriptions of new items are
 sent there; statements are listed as skipped.
@@ -30,7 +31,16 @@ def config(port=8765):
     return {'wiki': wiki, 'site': WIKIS[wiki], 'client_id': os.environ.get('WIKIMEDIA_CLIENT_ID', ''),
             'client_secret': os.environ.get('WIKIMEDIA_CLIENT_SECRET', ''),
             'callback': os.environ.get('LINKREVIEW_CALLBACK', f'http://localhost:{port}/auth/callback'),
-            'owner_token': os.environ.get('WIKIMEDIA_ACCESS_TOKEN', '')}
+            'owner_token': os.environ.get('WIKIMEDIA_ACCESS_TOKEN', '') or _read(os.environ.get('WIKIMEDIA_ACCESS_TOKEN_FILE', ''))}
+
+
+def _read(path):
+    if not path:
+        return ''
+    f = Path(path).expanduser()
+    if f.stat().st_mode & 0o077:
+        raise SystemExit(f'{f} is readable by other users: chmod 600 {f}')
+    return f.read_text(encoding='utf-8').strip()
 
 
 # ---- QuickStatements V1 -> wbeditentity data
