@@ -107,6 +107,13 @@ button:disabled { opacity: .5; cursor: default; }
 .msg { font-size: .9rem; min-height: 1.3rem; }
 .msg.err { color: var(--rubric); }
 .check { display: flex; gap: .5rem; align-items: baseline; font-size: .9rem; }
+.proposal { border-left: 3px solid var(--link); padding: .2rem 0 .2rem 1rem; margin: 0 0 2rem; max-width: 44rem; }
+.proposal h3 { font: 600 1.05rem var(--serif); margin: 0 0 .3rem; }
+.proposal h3 small { font: 400 .8rem var(--sans); color: var(--ink-2); margin-left: .5rem; }
+.proposal p { margin: .3rem 0; }
+.proposal .evidence { font-family: var(--serif); line-height: 1.55; }
+.proposal details { font-size: .85rem; color: var(--ink-2); margin: .5rem 0; }
+.proposal details li { margin: .15rem 0; }
 .saved { font-size: .85rem; color: var(--ink-2); margin: 0 0 .8rem; }
 .blank { color: var(--ink-2); padding: 3rem 0; font-family: var(--serif); font-size: 1.1rem; }
 
@@ -209,7 +216,9 @@ function render() {
   $('#count').textContent = `${done} decided, ${open} need review`;
   $('#list').innerHTML = view.map(r => {
     const d = D.decisions[r.id];
-    const tag = d ? `, ${ACTION[d.action].toLowerCase()}${d.new_qid ? ' ' + esc(d.new_qid) : ''}` : '';
+    const p = D.proposals[r.id];
+    const tag = d ? `, ${ACTION[d.action].toLowerCase()}${d.new_qid ? ' ' + esc(d.new_qid) : ''}`
+      : p && !p.error ? `, suggested ${p.qid === 'NONE' ? 'none' : esc(p.qid)}` : '';
     return `<li role="option" data-id="${esc(r.id)}" aria-selected="${r.id === current}" class="${SEVERE.has(r.status) ? 'bad' : ''} ${d ? 'done' : ''}">
       <span class="n">${esc(r.name)}</span><span class="s"><b>${STATUS[r.status]}</b>${tag}</span></li>`;
   }).join('') || '<li class="empty">Nothing matches these filters.</li>';
@@ -294,6 +303,7 @@ function show(id, scroll = true) {
       <th scope="row">${f}</th><td>${a || '<span class="empty">none</span>'}</td><td class="wd">${b}</td></tr>`).join('')}</tbody>
   </table>
   <div class="legend"><span><span class="v">≠</span> differs</span><span><span class="a">+</span> can be added to Wikidata</span></div>
+  ${proposalBox(r, D.proposals[id])}
   <form class="decision" novalidate>
     <h3>Decision</h3>
     ${prev ? `<p class="saved">Saved ${esc(prev.created_at.replace('T', ' '))}${prev.reviewer ? ' by ' + esc(prev.reviewer) : ''}: ${ACTION[prev.action].toLowerCase()}${prev.new_qid ? ' to ' + wdLink(prev.new_qid) : ''}.</p>` : ''}
@@ -334,12 +344,44 @@ function show(id, scroll = true) {
   f.querySelector('[data-use]')?.addEventListener('click', e => f.new_qid.value = e.target.dataset.use);
   f.querySelector('[data-search]').onclick = () => searchInto(f, r, f.q.value, f.elements.lang.value || 'en');
   f.q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); searchInto(f, r, f.q.value, 'en'); } };
+  el.querySelector('[data-accept]')?.addEventListener('click', () => {
+    const p = D.proposals[id], a = acceptAs(r, p);
+    f.querySelector(`[name=action][value=${a.action}]`).checked = true;
+    if (a.action === 'relink') f.new_qid.value = a.new_qid;
+    f.dataset.suggested = JSON.stringify({ ...a, model: p.model });
+    sync(); f.querySelector('button.primary').focus();
+  });
   f.onsubmit = async e => {
     e.preventDefault();
     const b = f.querySelector('button.primary');
     b.disabled = true;
     try { await save(r, f); } finally { b.disabled = false; }
   };
+}
+
+// what accepting a proposal means: the current item -> keep; another item -> change link; NONE -> create
+function acceptAs(r, p) {
+  if (p.qid === 'NONE') return { action: 'create', new_qid: '' };
+  if (p.qid === r.qid && !['invalid', 'missing', 'redirect'].includes(r.status)) return { action: 'keep', new_qid: '' };
+  return { action: 'relink', new_qid: p.qid };
+}
+
+function proposalBox(r, p) {
+  if (!p) return '';
+  const model = esc(p.model.replace(/^llm:/, ''));
+  if (p.error) return `<section class="proposal"><h3>Suggestion<small>${model}</small></h3><p>No suggestion: ${esc(p.error)}</p></section>`;
+  const a = acceptAs(r, p);
+  const what = p.qid === 'NONE' ? 'None of the candidates is this entity; create an item.'
+    : a.action === 'keep' ? `The current link is correct: ${esc(p.label)} ${wdLink(p.qid)}.`
+    : `Link to ${esc(p.label)} ${wdLink(p.qid)}${(p.candidates.find(c => c.qid === p.qid) || {}).description ? ', ' + esc(p.candidates.find(c => c.qid === p.qid).description) : ''}.`;
+  return `<section class="proposal" aria-label="Suggestion">
+    <h3>Suggestion<small>${model}, confidence ${Math.round(p.confidence * 100)}%</small></h3>
+    <p>${what}</p>
+    ${p.evidence ? `<p class="evidence">${esc(p.evidence)}</p>` : ''}
+    ${p.candidates.length ? `<details><summary>${p.candidates.length} candidates considered</summary><ul>${p.candidates.map(c =>
+      `<li>${wdLink(c.qid)} ${esc(c.label)}${c.description ? ', ' + esc(c.description) : ''}${c.fits === false ? ' (other type)' : ''}</li>`).join('')}</ul></details>` : ''}
+    <button type="button" data-accept>Use this suggestion</button>
+  </section>`;
 }
 
 async function search(text, lang, type, ids = '') {
@@ -368,6 +410,9 @@ async function searchInto(f, r, text, lang) {
 async function save(r, f) {
   const msg = f.querySelector('[data-msg]');
   const body = { id: r.id, action: f.elements.action.value, new_qid: f.new_qid.value.trim().toUpperCase(), note: f.note.value, reviewer: reviewer.value.trim() };
+  if (body.action !== 'relink') body.new_qid = '';
+  const s = f.dataset.suggested && JSON.parse(f.dataset.suggested);
+  if (s && s.action === body.action && (s.new_qid || '') === body.new_qid) body.suggested_by = s.model;
   if (body.action === 'create') {
     Object.assign(body, { label: f.label.value.trim(), lang: f.elements.lang.value, description: f.description.value.trim(), source_url: f.source_url.value.trim() });
     if (!body.label || !body.source_url) { msg.className = 'msg err'; msg.textContent = 'A new item needs a label and a source URL.'; return; }

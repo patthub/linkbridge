@@ -9,7 +9,8 @@ from pathlib import Path
 from . import core
 
 ACTIONS = ['keep', 'relink', 'unlink', 'create']
-FIELDS = ['id', 'action', 'new_qid', 'label', 'lang', 'description', 'source_url', 'dup_check', 'note', 'reviewer', 'created_at']
+FIELDS = ['id', 'action', 'new_qid', 'label', 'lang', 'description', 'source_url', 'dup_check', 'note', 'reviewer',
+          'suggested_by', 'created_at']   # suggested_by: model whose proposal the reviewer accepted
 API = 'https://www.wikidata.org/w/api.php'
 PAGE = Path(__file__).with_name('static') / 'index.html'
 _lock = threading.Lock()   # ponytail: one lock per process; a database when several servers share one directory
@@ -193,8 +194,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, PAGE.read_bytes(), 'text/html; charset=utf-8')
         if u.path == '/api/data':
             t = self.types
+            from .linker import load_proposals
             return self.send(200, {'dataset': Path(self.out_dir).resolve().name, 'results': results,
-                                   'decisions': load_decisions(self.out_dir), 'languages': t['languages'],
+                                   'decisions': load_decisions(self.out_dir), 'proposals': load_proposals(self.out_dir),
+                                   'languages': t['languages'],
                                    'identifiers': t['identifiers'],
                                    'types': {k: {'identifiers': v.get('identifiers', []), 'years': v.get('years', {}),
                                                  'descriptions': v.get('descriptions', {}), 'name_order': v.get('name_order', '')}

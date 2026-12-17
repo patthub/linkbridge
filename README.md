@@ -2,8 +2,8 @@
 
 Check the Wikidata links of your data, see what needs fixing, and prepare the fixes for review.
 
-Status: early. Evaluation and review work; LLM-assisted linking (candidate choice from the entity's
-context) and LLM-assisted data entry for new Wikidata items come next. Nothing is ever written to Wikidata by this tool: fixes
+Status: early. Evaluation, review and LLM-assisted linking work; LLM-assisted data entry for new
+Wikidata items comes next. Nothing is ever written to Wikidata by this tool: fixes
 are exported for a human (QuickStatements, CSV).
 
 ## Evaluate a CSV file
@@ -65,7 +65,30 @@ QuickStatements output is a draft: review it before running it under your Wikida
 The server binds to 127.0.0.1 and has no login; it is meant for one machine. Hosting for several
 reviewers needs accounts and is planned.
 
-## LLM (optional)
+## Linking with an LLM (optional)
+
+```bash
+python -m linkreview link out/ --limit 10     # proposals for entities that need review
+python -m linkreview score out/               # proposals vs. decisions made so far
+```
+
+For each entity the linker collects Wikidata candidates (the current link and its redirect target, items
+with the entity's identifiers, full-text search restricted to the type's classes, name search in the
+entity's language and English), adds their data (description, classes, the type's `context_properties`
+such as dates, country, occupation or publisher, number of Wikipedia articles), and asks the model to
+choose one candidate or NONE, with confidence and evidence. The model cannot propose an item outside
+the candidate list. Proposals go to `out/proposals.jsonl` and appear on the review page with
+"Use this suggestion"; a decision saved from a suggestion records the model in `suggested_by`.
+
+`score` reports accuracy, precision and recall of NONE for the linker and for a baseline without a
+model (first candidate of the expected type whose label matches the name), and candidate recall (how
+often the item chosen by the reviewer was among the candidates). Decisions accepted from a
+suggestion are counted separately, as they are not independent of it.
+
+The `context` column of the input is passed to the model: for bibliographic data, for example the
+record title, co-authors, journal, year and source bibliography.
+
+## LLM configuration
 
 `linkreview/llm.py` connects any model: local (Ollama, LM Studio, llama.cpp, vLLM), Hugging Face Inference
 Providers, OpenAI-compatible services, Anthropic. Configuration: `config/llm.example.toml`.
@@ -73,7 +96,7 @@ Providers, OpenAI-compatible services, Anthropic. Configuration: `config/llm.exa
 ## Tests
 
 ```bash
-python tests/test_core.py && python tests/test_review.py && python tests/test_llm.py
+python tests/test_core.py && python tests/test_review.py && python tests/test_linker.py && python tests/test_llm.py
 ```
 
 ## Example

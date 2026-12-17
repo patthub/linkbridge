@@ -7,6 +7,11 @@
 provider = "ollama"
 model = "llama3.1"
 
+# llama.cpp server, also as started by Unsloth Studio (use the port it prints; tested: Gemma 4 E2B, temperature 0)
+# provider = "llamacpp"
+# base_url = "http://127.0.0.1:8080/v1"
+# model = "gemma-4-E2B-it"
+
 # Hugging Face Inference Providers (token in HF_TOKEN)
 # provider = "huggingface"
 # model = "meta-llama/Llama-3.1-8B-Instruct"
