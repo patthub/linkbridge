@@ -12,7 +12,8 @@ from . import core, wikiedit
 
 ACTIONS = ['keep', 'relink', 'unlink', 'create']
 FIELDS = ['id', 'action', 'new_qid', 'label', 'lang', 'description', 'source_url', 'dup_check', 'note', 'reviewer',
-          'suggested_by', 'blind', 'created_at']
+          'suggested_by', 'blind', 'created_at', 'instance_of']
+# instance_of: class (P31) of a new item; empty: the first class of the entity type
 # suggested_by: model whose proposal the reviewer accepted; blind: '1' if suggestions were hidden while deciding
 API = 'https://www.wikidata.org/w/api.php'
 PAGE = Path(__file__).with_name('static') / 'index.html'
@@ -54,6 +55,8 @@ def validate(d, ids, types):
             return 'new item: a source URL (http or https) is required as reference'
         if not d.get('dup_check'):
             return 'new item: check Wikidata for duplicates first'
+        if d.get('instance_of') and not core.QID.fullmatch(d['instance_of']):
+            return 'new item: "instance of" must be a QID such as Q1002697'
     return ''
 
 
@@ -112,7 +115,7 @@ def quickstatements(r, d, types, today):
         out.append(f'LAST\tLen\t"{label}"')
         if t.get('descriptions', {}).get('en'):
             out.append(f'LAST\tDen\t"{t["descriptions"]["en"]}"')
-    out.append(f'LAST\tP31\t{t["classes"][0]}{ref}')
+    out.append(f'LAST\tP31\t{d.get("instance_of") or t["classes"][0]}{ref}')
     if t.get('title_property'):
         out.append(f'LAST\t{t["title_property"]}\t{lang}:"{label}"{ref}')
     if t.get('language_property'):
@@ -227,6 +230,7 @@ class Handler(BaseHTTPRequestHandler):
                                    'languages': t['languages'],
                                    'identifiers': t['identifiers'],
                                    'types': {k: {'identifiers': v.get('identifiers', []), 'years': v.get('years', {}),
+                                                 'classes': v['classes'], 'class_labels': v.get('class_labels', {}),
                                                  'descriptions': v.get('descriptions', {}), 'name_order': v.get('name_order', '')}
                                              for k, v in t['types'].items()}})
         if u.path == '/api/me':

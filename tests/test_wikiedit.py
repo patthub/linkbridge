@@ -34,6 +34,9 @@ R = [{'id': 'p1', 'name': 'Nowak, Jan', 'type': 'person', 'qid': 'Q1', 'status':
 D = {'p1': {'action': 'keep', 'new_qid': '', 'created_at': '2026-12-17T10:00:00', 'source_url': ''},
      'm1': {'action': 'create', 'new_qid': '', 'label': 'Panorama', 'lang': 'pl', 'description': 'czasopismo', 'note': '',
             'source_url': 'https://e.org/m1', 'created_at': '2026-12-17T10:01:00'}}
+D2 = {'m1': {**D['m1'], 'instance_of': 'Q737498'}}   # chosen class replaces the type's default
+assert any(l.startswith('LAST\tP31\tQ737498') for l in wikiedit.plan(R, D2, types, 'wikidata', {}, '2026-12-17')[0]['lines'])
+assert 'instance of' in review.validate({**D['m1'], 'id': 'm1', 'dup_check': 'x', 'instance_of': 'journal'}, {'m1'}, types)
 full = wikiedit.plan(R, D, types, 'wikidata', {}, '2026-12-17')
 assert [i['id'] for i in full] == ['p1', 'm1'] and full[0]['edits'][0]['qid'] == 'Q1' and not full[0]['skipped']
 test = wikiedit.plan(R, D, types, 'test', {}, '2026-12-17')
