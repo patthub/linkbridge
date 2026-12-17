@@ -105,6 +105,8 @@ def quickstatements(r, d, types, today):
     if d['action'] == 'keep':
         have = r.get('wd', {}).get('ids', {})
         return [f'{r["qid"]}\t{types["identifiers"][c]}\t"{v}"{ref}' for c, v in r['input']['ids'].items() if c not in have]
+    if d['action'] == 'relink':   # identifiers of the entity on the new item; values it already has are skipped when sent
+        return [f'{d["new_qid"]}\t{types["identifiers"][c]}\t"{v}"{ref}' for c, v in r['input']['ids'].items()]
     if d['action'] != 'create':
         return []
     lang, label = d['lang'], d['label']
@@ -240,6 +242,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(502, {'error': f'Wikimedia login check failed: {e}'})
             return self.send(200, {'wiki': self.cfg['wiki'], 'site': self.cfg['site'], 'user': user,
                                    'can_login': bool(self.cfg['client_id']), 'owner_token': bool(self.cfg['owner_token'])})
+        if u.path in ('/api/item', '/api/item/search', '/api/property/search'):
+            try:
+                return self.send(200, self.item_get(u.path, q))
+            except ValueError as e:
+                return self.send(400, {'error': str(e)})
+            except Exception as e:
+                return self.send(502, {'error': f'Wikidata: {e}'})
         if u.path == '/auth/login':
             if not self.cfg['client_id']:
                 return self.send(400, {'error': 'no OAuth consumer configured (WIKIMEDIA_CLIENT_ID)'})
@@ -292,7 +301,9 @@ class Handler(BaseHTTPRequestHandler):
                 SESSIONS.pop(c['lr_session'].value, None)
             return self.send(200, {})
         if self.path in ('/api/wikidata/preview', '/api/wikidata/send'):
-            items = wikiedit.plan(results, load_decisions(self.out_dir), self.types, self.cfg['wiki'], wikiedit.load_sent(self.out_dir)[0])
+            site = self.cfg['site']
+            items = wikiedit.plan(results, load_decisions(self.out_dir), self.types, self.cfg['wiki'], wikiedit.load_sent(self.out_dir)[0],
+                                  existing=lambda qid: wikiedit.existing_values(wikiedit.get_item(site, qid)))
             if body.get('ids') is not None:
                 items = [i for i in items if i['id'] in set(body['ids'])]
             if self.path.endswith('preview'):
@@ -308,7 +319,64 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self.send(502, {'error': f'Wikidata: {e}'})
             return self.send(200, {'site': self.cfg['site'], 'results': done})
+        if self.path in ('/api/item/preview', '/api/item/send'):
+            qid = body.get('qid', '')
+            if not core.QID.fullmatch(qid) or not isinstance(body.get('changes'), list):
+                return self.send(400, {'error': 'qid and a list of changes are required'})
+            try:
+                item = wikiedit.get_item(self.cfg['site'], qid)
+                wikiedit.changes_data(item, body['changes'])   # validates against the item as it is now
+            except Exception as e:
+                return self.send(400, {'error': str(e)})
+            if self.path.endswith('preview'):
+                names = wikiedit.labels(self.cfg['site'], [c['property'] for c in body['changes'] if c.get('op') == 'add'])
+                return self.send(200, {'qid': qid, 'site': self.cfg['site'], 'lastrevid': item['lastrevid'],
+                                       'lines': [wikiedit.describe_change(c, names) for c in body['changes']]})
+            try:
+                token, user = self.session()
+            except Exception as e:
+                return self.send(502, {'error': f'Wikimedia login check failed: {e}'})
+            if not token:
+                return self.send(401, {'error': 'log in with Wikimedia first'})
+            ids = {r['id'] for r in results}
+            entry = wikiedit.send_item(self.out_dir, qid, body['changes'], body.get('baserevid') or item['lastrevid'],
+                                       wikiedit.Api(self.cfg['site'], token), user, self.cfg['wiki'],
+                                       body.get('id') if body.get('id') in ids else '')
+            return self.send(200 if entry['ok'] else 502, entry if entry['ok'] else {'error': entry['error']})
         self.send(404, {'error': 'not found'})
+
+    def item_get(self, path, q):
+        """Read-only Wikidata lookups of the item panel, on the configured wiki."""
+        site = self.cfg['site']
+        if path == '/api/item':
+            qid = q.get('qid', '').strip().upper()
+            if not core.QID.fullmatch(qid):
+                raise ValueError('a QID such as Q42 is required')
+            e = wikiedit.get_item(site, qid)
+            claims = [c for cs in e.get('claims', {}).values() for c in cs]
+            refs = {c['mainsnak']['property'] for c in claims} | {c['mainsnak']['datavalue']['value']['id'] for c in claims
+                    if c['mainsnak'].get('datavalue', {}).get('type') == 'wikibase-entityid'}
+            names = wikiedit.labels(site, refs)
+            out = []
+            for c in claims:
+                m, dv = c['mainsnak'], c['mainsnak'].get('datavalue')
+                v = wikiedit.qs_value(dv) if dv else None
+                shown = (names.get(v, ('', ''))[0] + f' ({v})' if dv and dv['type'] == 'wikibase-entityid'
+                         else v if v else m['snaktype'] if m['snaktype'] != 'value' else f'({dv["type"]})')
+                out.append({'id': c['id'], 'property': m['property'], 'plabel': names.get(m['property'], ('', ''))[0],
+                            'datatype': names.get(m['property'], ('', ''))[1], 'value': v or '', 'shown': shown, 'rank': c['rank'],
+                            'qualifiers': len(c.get('qualifiers', {})), 'references': len(c.get('references', []))})
+            return {'qid': qid, 'site': site, 'lastrevid': e['lastrevid'],
+                    'labels': {k: v['value'] for k, v in e.get('labels', {}).items()},
+                    'descriptions': {k: v['value'] for k, v in e.get('descriptions', {}).items()}, 'claims': out,
+                    'value_types': wikiedit.VALUE_TYPES}
+        typ = 'property' if path == '/api/property/search' else 'item'
+        j = wikiedit._http(site + '/w/api.php?' + urllib.parse.urlencode({'action': 'wbsearchentities', 'search': q.get('q', ''),
+                           'language': q.get('lang', 'en'), 'uselang': q.get('lang', 'en'), 'type': typ, 'limit': 12, 'format': 'json'}))
+        hits = j.get('search', [])
+        dt = wikiedit.labels(site, [h['id'] for h in hits]) if typ == 'property' and hits else {}
+        return [{'qid': h['id'], 'label': h.get('label', ''), 'description': h.get('description', ''),
+                 'datatype': dt.get(h['id'], ('', ''))[1]} for h in hits]
 
     def log_message(self, *a):
         pass

@@ -133,6 +133,18 @@ dialog .item { border-bottom: 1px solid var(--line-2); padding: .5rem 0; }
 dialog pre { margin: .3rem 0 0 1.6rem; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; background: #f6f8f9; padding: .4rem .5rem; }
 dialog .skip { margin: .3rem 0 0 1.6rem; color: var(--ink-2); font-size: .85rem; }
 dialog .note { margin: 0 0 .4rem; color: var(--warn); }
+dialog.wide { width: min(76rem, 96vw); }
+.ip h3 { font-size: .95rem; margin: 1rem 0 .4rem; }
+.ip table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ip td, .ip th { padding: .3rem .4rem; border-bottom: 1px solid var(--line-2); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.ip th { color: var(--ink-2); font-weight: 500; }
+.ip input[type=text], .ip select { width: 100%; }
+.ip .changed { background: var(--add-tint); }
+.ip .gone td { text-decoration: line-through; color: var(--ink-2); }
+.ip .bar2 { display: flex; gap: .5rem; align-items: end; flex-wrap: wrap; }
+.ip .bar2 .field { flex: 1; min-width: 12rem; }
+.ip ul.prev { margin: .3rem 0; padding-left: 1.2rem; }
+.ip [hidden] { display: none; }
 
 @media (max-width: 900px) {
   .drawer-in { grid-template-columns: minmax(0, 1fr); }
@@ -234,7 +246,17 @@ const PL = {
     'Testowa wiki: wysyłane są tylko etykiety i opisy nowych elementów; identyfikatory właściwości i elementów są tam inne, więc deklaracje są pomijane.',
   'Edits are made with the account {u} and cannot be undone from here.': 'Edycje są wykonywane z konta {u} i nie da się ich cofnąć z tego miejsca.',
   'skipped on the test wiki:': 'pominięte na testowej wiki:', 'created {q}': 'utworzono {q}', 'edited {q}': 'zmieniono {q}',
-  'error: {e}': 'błąd: {e}', 'Instance of (P31)': 'Jest to (P31)', 'other QID': 'inny QID', 'QID of the class': 'QID klasy',
+  'error: {e}': 'błąd: {e}', 'Edit an item in Wikidata': 'Edytuj element w Wikidacie', 'Item on {host}': 'Element w {host}',
+  'Load': 'Wczytaj', 'Labels and descriptions': 'Etykiety i opisy', 'Statements': 'Deklaracje', 'Language': 'Język',
+  'Property': 'Właściwość', 'Value': 'Wartość', 'New value': 'Nowa wartość', 'Rank': 'Ranga', 'Remove': 'Usuń',
+  'preferred': 'preferowana', 'normal': 'zwykła', 'deprecated': 'przestarzała', 'add language': 'dodaj język',
+  'From your data, missing on the item': 'Z twoich danych, brak w elemencie', 'Add a statement': 'Dodaj deklarację',
+  'Search a property': 'Szukaj właściwości', 'Source URL (reference)': 'URL źródła (przypis)', 'Add to the list': 'Dodaj do listy',
+  'Statements to add': 'Deklaracje do dodania', 'Preview changes': 'Podgląd zmian', 'Changes on {qid}': 'Zmiany w {qid}',
+  'Back': 'Wróć', 'Send to {host}': 'Wyślij do {host}', 'Saved: {qid} edited.': 'Zapisano: zmieniono {qid}.',
+  'qualifiers: {n}, references: {n2}': 'kwalifikatory: {n}, przypisy: {n2}', 'not editable here': 'nie do edycji tutaj',
+  'No changes.': 'Brak zmian.', 'Log in with Wikimedia to send.': 'Wysyłka wymaga zalogowania przez Wikimedia.',
+  'Format: {f}': 'Format: {f}', 'Search Wikidata': 'Szukaj w Wikidacie', 'Open': 'Otwórz', 'Instance of (P31)': 'Jest to (P31)', 'other QID': 'inny QID', 'QID of the class': 'QID klasy',
   'Enter the QID of the class, such as Q1002697.': 'Wymagany QID klasy, np. Q1002697.', 'human': 'człowiek', 'magazine': 'magazyn',
   'newspaper': 'gazeta', 'academic journal': 'czasopismo akademickie', 'scientific journal': 'czasopismo naukowe', 'Sending stopped at the first error.': 'Wysyłanie zatrzymane przy pierwszym błędzie.'
 };
@@ -426,7 +448,8 @@ function drawer(r) {
   <div>
     <h2>${esc(r.name)}</h2>
     <div class="meta"><span>${esc(t(r.type))}</span><span>${esc(r.id)}</span>
-      ${r.input.record_url ? `<a href="${esc(r.input.record_url)}" target="_blank" rel="noopener">${t('Open record')}</a>` : ''}</div>
+      ${r.input.record_url ? `<a href="${esc(r.input.record_url)}" target="_blank" rel="noopener">${t('Open record')}</a>` : ''}
+      <button type="button" data-edit-item>${t('Edit an item in Wikidata')}</button></div>
     ${r.input.context ? `<p class="context">${esc(r.input.context)}</p>` : ''}
     <table class="cmp">
       <thead><tr><th scope="col">${t('Field')}</th><th scope="col">${t('Your data')}</th><th scope="col">Wikidata</th></tr></thead>
@@ -491,6 +514,7 @@ function bind(r) {
   const lang = (r.input.lang || 'en').toLowerCase();
   f.querySelector('[data-search]').onclick = () => searchInto(f, r, f.q.value, lang);
   f.q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); searchInto(f, r, f.q.value, lang); } };
+  document.querySelector('.drawer [data-edit-item]').onclick = () => itemPanel(r);
   document.querySelector('.drawer [data-accept]')?.addEventListener('click', () => {
     const p = D.proposals[r.id], a = acceptAs(r, p);
     f.querySelector(`[name=action][value=${a.action}]`).checked = true;
@@ -623,6 +647,164 @@ $('#wd-send').onclick = async () => {
   };
   bindSend();
 };
+
+// ---- item panel: read and edit an existing item on the configured wiki
+const FORMAT = { item: 'Q123', string: 'text', monolingualtext: 'pl: text', time: '1957 or 1957-05-01' };
+function toPlain(v, vt) {
+  if (vt === 'string') return v.replace(/^"|"$/g, '');
+  if (vt === 'monolingualtext') { const m = v.match(/^([a-z-]+):"(.*)"$/); return m ? `${m[1]}: ${m[2]}` : v; }
+  if (vt === 'time') { const m = v.match(/^\+?(-?\d+)-(\d\d)-(\d\d)T.*\/(\d+)$/); return !m ? v : +m[4] >= 11 ? `${m[1]}-${m[2]}-${m[3]}` : +m[4] === 10 ? `${m[1]}-${m[2]}` : m[1]; }
+  return v;
+}
+function fromPlain(x, vt) {
+  x = x.trim();
+  if (!x || /[\t\n]/.test(x)) throw new Error(t('Format: {f}', { f: FORMAT[vt] }));
+  if (vt === 'item') { if (/^Q[1-9]\d*$/i.test(x)) return x.toUpperCase(); }
+  else if (vt === 'string') return `"${x}"`;
+  else if (vt === 'monolingualtext') { const m = x.match(/^([a-z]{2,3}(-[a-z]+)*):\s*(.+)$/); if (m) return `${m[1]}:"${m[3]}"`; }
+  else if (vt === 'time') {
+    let m = x.match(/^(\d{3,4})$/); if (m) return `+${m[1].padStart(4, '0')}-00-00T00:00:00Z/9`;
+    m = x.match(/^(\d{4})-(\d\d)$/); if (m) return `+${m[1]}-${m[2]}-00T00:00:00Z/10`;
+    m = x.match(/^(\d{4})-(\d\d)-(\d\d)$/); if (m) return `+${m[1]}-${m[2]}-${m[3]}T00:00:00Z/11`;
+  }
+  throw new Error(t('Format: {f}', { f: FORMAT[vt] }));
+}
+
+async function itemPanel(r) {
+  const dlg = $('#wd-dialog'), host = new URL(ME?.site || 'https://test.wikidata.org').host, d = D.decisions[r.id];
+  const start = ME?.wiki === 'test' ? '' : (d?.new_qid || (r.qid && !['invalid', 'missing'].includes(r.status) ? (r.redirect_to || r.qid) : ''));
+  let item = null, adds = [];
+  dlg.className = 'wide';
+  const frame = (body, buttons) => { dlg.innerHTML = `<div class="dlg ip"><header><h2 id="wd-title">${t('Item on {host}', { host })}</h2>
+      <input type="text" data-qid value="${esc(item?.qid || start)}" placeholder="Q123" style="width:8rem"><button type="button" data-load>${t('Load')}</button>
+      <input type="text" data-q value="${esc(newLabel(r))}" style="width:14rem"><button type="button" data-find>${t('Search Wikidata')}</button></header>
+      <div class="body">${body}</div><footer>${buttons}</footer></div>`; wire(); };
+  const close = `<button type="button" data-close>${t('Close')}</button>`;
+  const fail = err => { const b = dlg.querySelector('.body'); b.insertAdjacentHTML('afterbegin', `<p class="msg err">${esc(err.message)}</p>`); };
+  dlg.onclick = e => { if (e.target.closest('[data-close]')) { dlg.close(); dlg.className = ''; } };
+  function wire() {
+    dlg.querySelector('[data-load]').onclick = () => load(dlg.querySelector('[data-qid]').value);
+    dlg.querySelector('[data-qid]').onkeydown = e => { if (e.key === 'Enter') load(e.target.value); };
+    dlg.querySelector('[data-find]').onclick = async () => {
+      try {
+        const hits = await (await fetch(`api/item/search?${new URLSearchParams({ q: dlg.querySelector('[data-q]').value, lang: (r.input.lang || 'en').toLowerCase() })}`)).json();
+        if (hits.error) throw new Error(hits.error);
+        frame(`<ul class="hits">${hits.map(h => `<li><span class="what">${esc(h.label || h.qid)} ${esc(h.qid)}<small>${esc(h.description || t('no description'))}</small></span>
+          <button type="button" data-open="${esc(h.qid)}">${t('Open')}</button></li>`).join('')}</ul>`, close);
+        dlg.querySelector('.hits').onclick = e => { if (e.target.dataset.open) load(e.target.dataset.open); };
+      } catch (err) { fail(err); }
+    };
+  }
+  async function load(qid) {
+    frame(`<p>${t('Preparing the edits.')}</p>`, close);
+    try {
+      const res = await fetch(`api/item?qid=${encodeURIComponent(qid.trim())}`), j = await res.json();
+      if (!res.ok) throw new Error(j.error);
+      item = j; adds = []; show();
+    } catch (err) { item = null; frame('', close); fail(err); }
+  }
+  function show() {
+    const VT = item.value_types, langs = [...new Set([(r.input.lang || 'en').toLowerCase(), 'en', 'pl', ...Object.keys(item.labels).filter(l => ['pl', 'en', 'cs', 'sk', 'es', 'fi', 'de'].includes(l))])];
+    const have = new Set(item.claims.map(c => c.property + '\t' + c.value));
+    const T = D.types[r.type], mine = ME?.wiki === 'test' ? [] : [
+      ...Object.entries(r.input.ids).map(([c, v]) => [D.identifiers[c], `"${v}"`, `${c.toUpperCase()} ${v}`]),
+      ...Object.entries(r.input.years).filter(([, v]) => /^\d{3,4}$/.test(v)).map(([c, v]) => [T.years[c], fromPlain(v, 'time'), `${t(c.replace('_', ' '))} ${v}`])]
+      .filter(([p, v]) => p && !have.has(p + '\t' + v));
+    const groups = {};
+    item.claims.forEach(c => (groups[c.property] ??= []).push(c));
+    frame(`<p class="muted"><a href="${esc(item.site)}/wiki/${esc(item.qid)}" target="_blank" rel="noopener">${esc(item.qid)}</a> ${esc(item.labels.en || item.labels.pl || Object.values(item.labels)[0] || '')}</p>
+      <h3>${t('Labels and descriptions')}</h3>
+      <table data-terms><colgroup><col style="width:5rem"><col><col></colgroup><tr><th>${t('Language')}</th><th>${t('Label')}</th><th>${t('Description')}</th></tr>
+        ${langs.map(l => termRow(l)).join('')}</table>
+      <div class="bar2" style="margin-top:.4rem"><select data-addlang style="width:auto"><option value="">${t('add language')}</option>${Object.keys(D.languages).filter(l => !langs.includes(l)).map(l => `<option>${l}</option>`).join('')}</select></div>
+      ${mine.length ? `<h3>${t('From your data, missing on the item')}</h3>${mine.map(([p, v, label], i) => `<label class="check"><input type="checkbox" data-mine="${i}"> ${esc(label)} <span class="muted">(${esc(p)})</span></label>`).join('')}
+        <label class="field" style="margin-top:.3rem">${t('Source URL (reference)')} <input type="text" data-mine-src value="${esc(r.input.record_url || d?.source_url || '')}"></label>` : ''}
+      <h3>${t('Statements')}</h3>
+      <table><colgroup><col style="width:22%"><col style="width:28%"><col style="width:26%"><col style="width:14%"><col style="width:10%"></colgroup>
+        <tr><th>${t('Property')}</th><th>${t('Value')}</th><th>${t('New value')}</th><th>${t('Rank')}</th><th>${t('Remove')}</th></tr>
+        ${Object.entries(groups).map(([pid, cs]) => cs.map((c, i) => `<tr data-claim="${esc(c.id)}">
+          <td>${i ? '' : `${esc(c.plabel || pid)} <span class="muted">${esc(pid)}</span>`}</td>
+          <td>${esc(VT[c.datatype] && VT[c.datatype] !== 'item' && c.value ? toPlain(c.value, VT[c.datatype]) : c.shown)}<small class="muted" style="display:block">${t('qualifiers: {n}, references: {n2}', { n: c.qualifiers, n2: c.references })}</small></td>
+          <td>${VT[c.datatype] && c.value ? `<input type="text" data-set value="${esc(toPlain(c.value, VT[c.datatype]))}" data-orig="${esc(toPlain(c.value, VT[c.datatype]))}" data-vt="${VT[c.datatype]}">` : `<span class="muted">${t('not editable here')}</span>`}</td>
+          <td><select data-rank data-orig="${c.rank}">${['preferred', 'normal', 'deprecated'].map(k => `<option value="${k}" ${k === c.rank ? 'selected' : ''}>${t(k)}</option>`).join('')}</select></td>
+          <td><input type="checkbox" data-remove aria-label="${t('Remove')}"></td></tr>`).join('')).join('')}
+      </table>
+      <h3>${t('Add a statement')}</h3>
+      <div class="bar2"><label class="field">${t('Search a property')} <input type="text" data-psearch placeholder="ISSN, P236"></label></div>
+      <ul class="hits" data-phits></ul>
+      <div class="bar2" data-pform hidden><label class="field"><span data-pname></span> <input type="text" data-pval></label>
+        <label class="field">${t('Source URL (reference)')} <input type="text" data-psrc value="${esc(r.input.record_url || d?.source_url || '')}"></label>
+        <button type="button" data-padd>${t('Add to the list')}</button></div>
+      <div data-adds></div>`,
+      `${close}<button type="button" class="primary" data-preview>${t('Preview changes')}</button>`);
+    const body = dlg.querySelector('.body');
+    body.oninput = body.onchange = e => {
+      const tr = e.target.closest('tr');
+      if (tr?.dataset.claim) { tr.classList.toggle('gone', tr.querySelector('[data-remove]').checked);
+        tr.querySelectorAll('[data-orig]').forEach(x => x.classList.toggle('changed', x.value !== x.dataset.orig)); }
+      if (e.target.dataset.orig !== undefined && !tr?.dataset.claim) e.target.classList.toggle('changed', e.target.value !== e.target.dataset.orig);
+    };
+    dlg.querySelector('[data-addlang]').onchange = e => { if (e.target.value) { dlg.querySelector('[data-terms]').insertAdjacentHTML('beforeend', termRow(e.target.value)); e.target.selectedOptions[0].remove(); } };
+    let prop = null, timer;
+    dlg.querySelector('[data-psearch]').oninput = e => { clearTimeout(timer); timer = setTimeout(async () => {
+      const q = e.target.value.trim(); if (!q) return;
+      const hits = await (await fetch(`api/property/search?${new URLSearchParams({ q, lang: LANG })}`)).json();
+      dlg.querySelector('[data-phits]').innerHTML = (hits.error ? [] : hits).map(h => `<li class="${VT[h.datatype] ? '' : 'misfit'}"><span class="what">${esc(h.label)} ${esc(h.qid)}<small>${esc(h.description || '')}, ${esc(h.datatype)}</small></span>
+        ${VT[h.datatype] ? `<button type="button" data-pick='${esc(JSON.stringify(h))}'>${t('Use')}</button>` : `<span class="muted">${t('not editable here')}</span>`}</li>`).join('');
+    }, 300); };
+    dlg.querySelector('[data-phits]').onclick = e => { if (!e.target.dataset.pick) return; prop = JSON.parse(e.target.dataset.pick);
+      dlg.querySelector('[data-pform]').hidden = false; dlg.querySelector('[data-pname]').textContent = `${prop.label} (${prop.qid}), ${FORMAT[VT[prop.datatype]]}`;
+      dlg.querySelector('[data-phits]').innerHTML = ''; dlg.querySelector('[data-pval]').focus(); };
+    dlg.querySelector('[data-padd]').onclick = () => {
+      try { adds.push({ op: 'add', property: prop.qid, value: fromPlain(dlg.querySelector('[data-pval]').value, VT[prop.datatype]), source_url: dlg.querySelector('[data-psrc]').value.trim(), label: prop.label });
+        dlg.querySelector('[data-pval]').value = ''; listAdds(); } catch (err) { fail(err); }
+    };
+    const listAdds = () => dlg.querySelector('[data-adds]').innerHTML = adds.length ? `<h3>${t('Statements to add')}</h3><ul class="prev">${adds.map((a, i) =>
+      `<li>${esc(a.label)} (${esc(a.property)}): ${esc(a.value)} <button type="button" data-unadd="${i}">${t('Remove')}</button></li>`).join('')}</ul>` : '';
+    dlg.querySelector('[data-adds]').onclick = e => { if (e.target.dataset.unadd) { adds.splice(+e.target.dataset.unadd, 1); listAdds(); } };
+    dlg.querySelector('[data-preview]').onclick = () => preview(mine);
+  }
+  function termRow(l) {
+    return `<tr data-lang="${l}"><td>${l}</td><td><input type="text" data-term="label" value="${esc(item.labels[l] || '')}" data-orig="${esc(item.labels[l] || '')}"></td>
+      <td><input type="text" data-term="description" value="${esc(item.descriptions[l] || '')}" data-orig="${esc(item.descriptions[l] || '')}"></td></tr>`;
+  }
+  function collect(mine) {
+    const ch = [];
+    dlg.querySelectorAll('[data-term]').forEach(x => { if (x.value.trim() !== x.dataset.orig) ch.push({ op: x.dataset.term, lang: x.closest('tr').dataset.lang, value: x.value.trim() }); });
+    dlg.querySelectorAll('tr[data-claim]').forEach(tr => {
+      const id = tr.dataset.claim, set = tr.querySelector('[data-set]'), rank = tr.querySelector('[data-rank]');
+      if (tr.querySelector('[data-remove]').checked) return ch.push({ op: 'remove', claim: id });
+      if (set && set.value.trim() !== set.dataset.orig) ch.push({ op: 'set', claim: id, value: fromPlain(set.value, set.dataset.vt) });
+      if (rank.value !== rank.dataset.orig) ch.push({ op: 'rank', claim: id, rank: rank.value });
+    });
+    const src = dlg.querySelector('[data-mine-src]')?.value.trim() || '';
+    dlg.querySelectorAll('[data-mine]:checked').forEach(x => { const [p, v] = mine[+x.dataset.mine]; ch.push({ op: 'add', property: p, value: v, source_url: src }); });
+    return [...ch, ...adds.map(({ label, ...a }) => a)];
+  }
+  async function preview(mine) {
+    let changes;
+    try { changes = collect(mine); if (!changes.length) throw new Error(t('No changes.')); } catch (err) { return fail(err); }
+    // ponytail: Back re-renders from the item; edits typed in the form are lost
+    try {
+      const pv = await postJson('api/item/preview', { qid: item.qid, changes });
+      frame(`<h3>${t('Changes on {qid}', { qid: esc(item.qid) })}</h3><ul class="prev">${pv.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+        <p class="muted">${ME?.user ? t('Edits are made with the account {u} and cannot be undone from here.', { u: esc(ME.user) }) : t('Log in with Wikimedia to send.')}</p>`,
+        `<button type="button" data-back>${t('Back')}</button>${close}` + (ME?.user ? `<button type="button" class="primary" data-go>${t('Send to {host}', { host })}</button>` : ''));
+      dlg.querySelector('[data-back]').onclick = show;
+      dlg.querySelector('[data-go]')?.addEventListener('click', async e => {
+        e.target.disabled = true; e.target.textContent = t('Sending.');
+        try {
+          await postJson('api/item/send', { qid: item.qid, changes, baserevid: pv.lastrevid, id: r.id });
+          await load(item.qid);
+          dlg.querySelector('.body').insertAdjacentHTML('afterbegin', `<p class="note">${t('Saved: {qid} edited.', { qid: esc(item.qid) })}</p>`);
+        } catch (err) { e.target.disabled = false; e.target.textContent = t('Send to {host}', { host }); fail(err); }
+      });
+    } catch (err) { fail(err); }
+  }
+  frame(start ? `<p>${t('Preparing the edits.')}</p>` : '', close);
+  dlg.showModal();
+  if (start) load(start);
+}
 
 load();
 loadMe();

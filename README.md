@@ -137,6 +137,23 @@ WIKIMEDIA_ACCESS_TOKEN=... python -m linkreview serve out/        # test.wikidat
 LINKREVIEW_WIKI=wikidata WIKIMEDIA_ACCESS_TOKEN=... python -m linkreview serve out/
 ```
 
+### Editing an existing item
+
+"Edit an item in Wikidata" in the entity panel opens an item by QID or by search, on the configured wiki
+(the linked item, or the new link of a relink decision, opens directly). It shows labels and descriptions
+and the item's statements, and allows:
+
+- adding, changing or removing a label or description in any language;
+- changing the value or rank of a statement, or removing it (qualifiers and references of a changed
+  statement are kept); values of item, string, identifier, URL, monolingual text and date properties;
+- adding statements, with a source URL and retrieval date as reference; the entity's identifiers and years
+  that the item lacks are offered as checkboxes.
+
+The preview lists the changes; the edit is sent with the revision that was read, so Wikidata refuses it if
+the item changed in the meantime. Edits are logged in `OUT/edits.jsonl` with the item and the changes.
+
+Relink decisions add the entity's identifiers to the new item; statements the item already has are skipped.
+
 ## LLM configuration
 
 `linkreview/llm.py` connects any model: local (Ollama, LM Studio, llama.cpp, vLLM), Hugging Face Inference

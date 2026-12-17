@@ -75,6 +75,55 @@ with tempfile.TemporaryDirectory() as out:
     bad = wikiedit.send(out, full, wikiedit.Api('x', 't', http2), 'Tester', 'wikidata')
     assert len(bad) == 1 and not bad[0]['ok'] and 'boom' in bad[0]['error']
 
+# relink: identifiers go to the new item, values it already has are left out
+D3 = {'m1': {**D['m1'], 'action': 'relink', 'new_qid': 'Q77'}}
+rl = wikiedit.plan(R, D3, types, 'wikidata', {}, '2026-12-17', existing=lambda q: {'P236': {'"1234-5678"'}} if q == 'Q77' else {})
+assert rl == [] , rl   # the only identifier is already there
+rl = wikiedit.plan(R, D3, types, 'wikidata', {}, '2026-12-17', existing=lambda q: {})
+assert rl[0]['edits'][0]['qid'] == 'Q77' and [c['mainsnak']['property'] for c in rl[0]['edits'][0]['data']['claims']] == ['P236']
+assert wikiedit.plan(R, D3, types, 'test', {}, '2026-12-17') == []   # no existing items on the test wiki
+
+# existing items: changes keep qualifiers and references; removals, ranks, terms
+ITEM = {'id': 'Q9', 'lastrevid': 55, 'labels': {'en': {'language': 'en', 'value': 'Old'}}, 'descriptions': {},
+        'claims': {'P236': [{'id': 'Q9$a', 'type': 'statement', 'rank': 'normal',
+                             'mainsnak': {'snaktype': 'value', 'property': 'P236', 'datavalue': {'type': 'string', 'value': '1111-1111'}},
+                             'qualifiers': {'P580': [{'x': 1}]}, 'references': [{'snaks': {'P854': []}}]}],
+                   'P571': [{'id': 'Q9$b', 'type': 'statement', 'rank': 'normal',
+                             'mainsnak': {'snaktype': 'value', 'property': 'P571', 'datavalue': {'type': 'time', 'value': {'time': '+1957-00-00T00:00:00Z', 'precision': 9}}}}]}}
+assert wikiedit.existing_values(ITEM) == {'P236': {'"1111-1111"'}, 'P571': {'+1957-00-00T00:00:00Z/9'}}
+data = wikiedit.changes_data(ITEM, [{'op': 'label', 'lang': 'pl', 'value': 'Nowy'}, {'op': 'label', 'lang': 'en', 'value': ''},
+                                    {'op': 'set', 'claim': 'Q9$a', 'value': '"2222-2222"'}, {'op': 'rank', 'claim': 'Q9$a', 'rank': 'preferred'},
+                                    {'op': 'remove', 'claim': 'Q9$b'}, {'op': 'add', 'property': 'P407', 'value': 'Q809', 'source_url': 'https://e.org'}], '2026-12-17')
+assert data['labels'] == {'pl': {'language': 'pl', 'value': 'Nowy'}, 'en': {'language': 'en', 'remove': ''}}
+a, b, c = data['claims']
+assert a['id'] == 'Q9$a' and a['mainsnak']['datavalue']['value'] == '2222-2222' and a['rank'] == 'preferred' and a['qualifiers'] and a['references']
+assert b == {'id': 'Q9$b', 'remove': ''} and c['mainsnak']['property'] == 'P407' and set(c['references'][0]['snaks']) == {'P854', 'P813'}
+assert ITEM['claims']['P236'][0]['rank'] == 'normal'   # the item read from Wikidata is not changed
+for bad in [{'op': 'set', 'claim': 'Q9$zz', 'value': '"x"'}, {'op': 'add', 'property': 'X1', 'value': '"x"'}, {'op': 'rank', 'claim': 'Q9$a', 'rank': 'top'}, {'op': 'nuke'}]:
+    try:
+        wikiedit.changes_data(ITEM, [bad]); raise AssertionError(bad)
+    except ValueError:
+        pass
+assert wikiedit.qs_value({'type': 'monolingualtext', 'value': {'language': 'pl', 'text': 'T'}}) == 'pl:"T"'
+
+
+class ItemHttp(FakeHttp):
+    def __call__(self, url, data=None, token=None):
+        if data is None and 'wbgetentities' in url:
+            return {'entities': {'Q9': ITEM}}
+        self.lag = 0
+        return super().__call__(url, data, token)
+
+
+with tempfile.TemporaryDirectory() as out:
+    http = ItemHttp()
+    e = wikiedit.send_item(out, 'Q9', [{'op': 'label', 'lang': 'pl', 'value': 'Nowy'}], 55, wikiedit.Api('https://w', 'tok', http), 'Tester', 'wikidata', 'm1')
+    edit = [c[1] for c in http.calls if c[1] and c[1].get('action') == 'wbeditentity'][0]
+    assert e['ok'] and e['edited'] == ['Q9'] and edit['baserevid'] == 55 and edit['id'] == 'Q9'
+    assert wikiedit.load_sent(out) == ({}, {})   # item edits do not mark a decision as sent
+    e = wikiedit.send_item(out, 'Q9', [{'op': 'remove', 'claim': 'nope'}], 55, wikiedit.Api('https://w', 'tok', http), 'Tester', 'wikidata')
+    assert not e['ok'] and 'reload' in e['error']
+
 # HTTP routes: preview, send without login, guards against requests from other pages
 with tempfile.TemporaryDirectory() as out:
     (Path(out) / 'results.json').write_text(json.dumps(R))
