@@ -15,7 +15,7 @@ API keys are read only from the environment variable named by api_key_env; they 
     python -m linkreview.llm status         # active configuration (without the key)
     python -m linkreview.llm check          # one short request to the configured model
 """
-import json, os, sys, tomllib, urllib.error, urllib.request
+import json, os, sys, time, tomllib, urllib.error, urllib.request
 from pathlib import Path
 
 # OpenAI-compatible presets: base URL and the environment variable that holds the key ('' = no key needed)
@@ -74,21 +74,39 @@ def status(cfg):
             'api_key_env': key_env, 'api_key_set': bool(key_env and os.environ.get(key_env))}
 
 
-def complete(messages, system=None, cfg=None):
-    """messages: a string or [{'role': 'user'|'assistant', 'content': str}]. Returns the reply text."""
+def complete(messages, system=None, cfg=None, schema=None, info=None):
+    """messages: a string or [{'role': 'user'|'assistant', 'content': str}]. Returns the reply text.
+    schema: JSON schema the reply must follow (constrained decoding on llama.cpp, Ollama, vLLM, OpenAI);
+    a server that rejects it is asked again without. info: dict filled with seconds, model, tokens."""
     cfg = cfg or load_config()
+    info = {} if info is None else info
     if isinstance(messages, str):
         messages = [{'role': 'user', 'content': messages}]
+    t = time.time()
     if cfg['provider'] == 'anthropic':
-        return _anthropic(messages, system, cfg)
-    return _openai_compatible(messages, system, cfg)
+        out = _anthropic(messages, system, cfg, info)   # ponytail: schema not passed; the reply is parsed and checked anyway
+    else:
+        try:
+            out = _openai_compatible(messages, system, cfg, schema, info)
+        except LLMError as e:
+            if not schema or 'HTTP 400' not in str(e):
+                raise
+            info['schema'] = 'rejected by the server'
+            out = _openai_compatible(messages, system, cfg, None, info)
+    info['seconds'] = round(time.time() - t, 2)
+    return out
 
 
-def _openai_compatible(messages, system, cfg):
+def _openai_compatible(messages, system, cfg, schema=None, info=None):
+    info = {} if info is None else info
     body = {'model': cfg['model'], 'max_tokens': cfg['max_tokens'],
             'messages': ([{'role': 'system', 'content': system}] if system else []) + messages}
     if 'temperature' in cfg:
         body['temperature'] = cfg['temperature']
+    body.update(cfg.get('extra', {}))   # server-specific request fields from the config file, e.g. thinking off
+    if schema:
+        body['response_format'] = {'type': 'json_schema', 'json_schema': {'name': 'answer', 'strict': True, 'schema': schema}}
+        info.setdefault('schema', 'sent')
     headers = {'Content-Type': 'application/json'}
     key = os.environ.get(cfg['api_key_env'], '') if cfg.get('api_key_env') else ''
     if key:
@@ -103,13 +121,17 @@ def _openai_compatible(messages, system, cfg):
         raise LLMError(f'{cfg["provider"]}: HTTP {e.code} {e.read()[:300].decode(errors="replace")}') from None
     except urllib.error.URLError as e:
         raise LLMError(f'{cfg["provider"]}: cannot reach {cfg["base_url"]} ({e.reason})') from None
+    u = data.get('usage') or {}
+    info.update(model=data.get('model', cfg['model']), prompt_tokens=u.get('prompt_tokens'),
+                completion_tokens=u.get('completion_tokens'), fingerprint=data.get('system_fingerprint', ''))
     try:
         return data['choices'][0]['message']['content'] or ''
     except (KeyError, IndexError, TypeError):
         raise LLMError(f'{cfg["provider"]}: unexpected response {str(data)[:300]}') from None
 
 
-def _anthropic(messages, system, cfg):
+def _anthropic(messages, system, cfg, info=None):
+    info = {} if info is None else info
     try:
         import anthropic
     except ImportError:
@@ -132,6 +154,9 @@ def _anthropic(messages, system, cfg):
         raise LLMError(f'anthropic: connection error ({e})') from None
     except anthropic.APIStatusError as e:
         raise LLMError(f'anthropic: HTTP {e.status_code} {e.message}') from None
+    u = getattr(msg, 'usage', None)
+    info.update(model=getattr(msg, 'model', cfg['model']), prompt_tokens=getattr(u, 'input_tokens', None),
+                completion_tokens=getattr(u, 'output_tokens', None))
     if msg.stop_reason == 'refusal':
         raise LLMError('anthropic: the model declined the request')
     return ''.join(b.text for b in msg.content if b.type == 'text')

@@ -1,6 +1,6 @@
 """Offline test of backend/llm.py: configuration, OpenAI-compatible request, Anthropic SDK call (both mocked).
 Run from repo root: python tests/test_llm.py"""
-import io, json, sys, tempfile, types
+import io, json, sys, tempfile, types, urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -32,6 +32,25 @@ with mock.patch.dict('os.environ', {'HF_TOKEN': 'secret-token'}), mock.patch('ur
 assert sent == {'url': 'https://router.huggingface.co/v1/chat/completions', 'auth': 'Bearer secret-token',
                 'body': {'model': 'm1', 'max_tokens': 4096, 'temperature': 0.2,
                          'messages': [{'role': 'system', 'content': 'be brief'}, {'role': 'user', 'content': 'hi'}]}}
+# schema: sent as response_format; a server answering 400 is asked again without; info has model, tokens, time
+calls = []
+def schema_urlopen(req, timeout):
+    body = json.loads(req.data); calls.append('response_format' in body)
+    if 'response_format' in body and len(calls) > 1:
+        raise urllib.error.HTTPError(req.full_url, 400, 'bad', {}, io.BytesIO(b'response_format not supported'))
+    return io.BytesIO(json.dumps({'model': 'served-m', 'usage': {'prompt_tokens': 10, 'completion_tokens': 3},
+                                  'choices': [{'message': {'content': '{"qid": "NONE"}'}}]}).encode())
+sch = {'type': 'object', 'properties': {'qid': {'enum': ['Q1', 'NONE']}}}
+with mock.patch.dict('os.environ', {'HF_TOKEN': 't'}), mock.patch('urllib.request.urlopen', fake_urlopen):
+    llm.complete('hi', cfg={**cfg, 'extra': {'chat_template_kwargs': {'enable_thinking': False}}})
+    assert sent['body']['chat_template_kwargs'] == {'enable_thinking': False}
+with mock.patch.dict('os.environ', {'HF_TOKEN': 't'}), mock.patch('urllib.request.urlopen', schema_urlopen):
+    info = {}
+    llm.complete('hi', cfg=cfg, schema=sch, info=info)
+    assert calls == [True] and info['schema'] == 'sent' and info['model'] == 'served-m' and info['prompt_tokens'] == 10 and 'seconds' in info
+    info = {}
+    llm.complete('hi', cfg=cfg, schema=sch, info=info)
+    assert calls == [True, True, False] and info['schema'] == 'rejected by the server', (calls, info)
 with mock.patch.dict('os.environ', {}, clear=True):
     try:
         llm.complete('hi', cfg=cfg); raise AssertionError('missing key accepted')
