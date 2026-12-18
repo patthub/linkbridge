@@ -1,9 +1,9 @@
-"""Offline test of linkreview.core with a fake Wikidata Query Service. Run: python tests/test_core.py"""
+"""Offline test of linkbridge.core with a fake Wikidata Query Service. Run: python tests/test_core.py"""
 import sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from linkreview import core
+from linkbridge import core
 
 W = 'http://www.wikidata.org/entity/'
 ITEMS = {   # qid: (exists, redirect, {class: label}, coords, labels, {pid: values})

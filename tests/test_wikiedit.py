@@ -1,12 +1,12 @@
-"""Offline test of linkreview.wikiedit and its HTTP routes: QuickStatements -> wbeditentity, plan, send, log, guards.
+"""Offline test of linkbridge.wikiedit and its HTTP routes: QuickStatements -> wbeditentity, plan, send, log, guards.
 Run: python tests/test_wikiedit.py"""
 import json, os, sys, tempfile, threading, urllib.error, urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-for k in ('WIKIMEDIA_CLIENT_ID', 'WIKIMEDIA_CLIENT_SECRET', 'WIKIMEDIA_ACCESS_TOKEN', 'LINKREVIEW_WIKI'):
+for k in ('WIKIMEDIA_CLIENT_ID', 'WIKIMEDIA_CLIENT_SECRET', 'WIKIMEDIA_ACCESS_TOKEN', 'LINKBRIDGE_WIKI'):
     os.environ.pop(k, None)
-from linkreview import core, review, wikiedit
+from linkbridge import core, review, wikiedit
 
 types = core.load_types()
 

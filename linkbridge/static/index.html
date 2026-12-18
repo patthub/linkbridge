@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Link review</title>
+<title>Linkbridge</title>
 <style>
 :root {
   --ground: #eceef0;
@@ -167,7 +167,7 @@ dialog.wide { width: min(76rem, 96vw); }
 </head>
 <body>
 <header class="bar">
-  <h1><span data-t>Link review</span><span id="dataset"></span></h1>
+  <h1><span data-t>Linkbridge</span><span id="dataset"></span></h1>
   <span class="spacer"></span>
   <label><span data-t>Reviewer</span> <input id="reviewer" autocomplete="name"></label>
   <label><input type="checkbox" id="show-sugg"> <span data-t>Show suggestions</span></label>
@@ -202,7 +202,7 @@ dialog.wide { width: min(76rem, 96vw); }
 <script>
 // interface language: English strings are the keys; PL holds the Polish text
 const PL = {
-  'Link review': 'Przegląd powiązań', 'Reviewer': 'Recenzent', 'Show suggestions': 'Pokaż propozycje', 'Interface language': 'Język interfejsu',
+  'Reviewer': 'Recenzent', 'Show suggestions': 'Pokaż propozycje', 'Interface language': 'Język interfejsu',
   'Export': 'Eksport', 'decisions': 'decyzje', 'link changes': 'zmiany powiązań', 'Show': 'Pokaż', 'Status': 'Status', 'Type': 'Typ',
   'Decision': 'Decyzja', 'Filter': 'Filtr', 'decided or not': 'z decyzją i bez', 'not decided yet': 'bez decyzji', 'decided': 'z decyzją',
   'Filter by name, QID or identifier': 'Filtruj po nazwie, QID lub identyfikatorze',
@@ -260,7 +260,7 @@ const PL = {
   'Enter the QID of the class, such as Q1002697.': 'Wymagany QID klasy, np. Q1002697.', 'human': 'człowiek', 'magazine': 'magazyn',
   'newspaper': 'gazeta', 'academic journal': 'czasopismo akademickie', 'scientific journal': 'czasopismo naukowe', 'Sending stopped at the first error.': 'Wysyłanie zatrzymane przy pierwszym błędzie.'
 };
-const LANG = localStorage.getItem('linkreview-lang') || (navigator.language.startsWith('pl') ? 'pl' : 'en');
+const LANG = localStorage.getItem('linkbridge-lang') || (navigator.language.startsWith('pl') ? 'pl' : 'en');
 const t = (s, v = {}) => ((LANG === 'pl' && PL[s]) || s).replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m);
 const lower1 = s => s[0].toLowerCase() + s.slice(1);
 document.documentElement.lang = LANG;
@@ -268,7 +268,7 @@ document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.textConte
 document.querySelectorAll('[aria-label]').forEach(e => e.ariaLabel = t(e.ariaLabel));
 document.querySelectorAll('[placeholder]').forEach(e => e.placeholder = t(e.placeholder));
 document.querySelector('#ui-lang').value = LANG;
-document.querySelector('#ui-lang').onchange = e => { localStorage.setItem('linkreview-lang', e.target.value); location.reload(); };
+document.querySelector('#ui-lang').onchange = e => { localStorage.setItem('linkbridge-lang', e.target.value); location.reload(); };
 
 const STATUS = {
   invalid: 'Invalid QID', missing: 'Item missing', wrong_type: 'Wrong type', conflict: 'Conflicting data',
@@ -287,12 +287,12 @@ const actionLabel = (r, a) => t(r.qid ? ACTION[a] : ({ keep: 'Leave unlinked', r
 
 let D, current = null, view = [];
 const reviewer = $('#reviewer');
-reviewer.value = localStorage.getItem('linkreview-reviewer') || '';
-reviewer.onchange = () => localStorage.setItem('linkreview-reviewer', reviewer.value.trim());
+reviewer.value = localStorage.getItem('linkbridge-reviewer') || '';
+reviewer.onchange = () => localStorage.setItem('linkbridge-reviewer', reviewer.value.trim());
 // hidden suggestions: decisions saved meanwhile are marked blind and measure the linker independently
 const showSugg = $('#show-sugg');
-showSugg.checked = localStorage.getItem('linkreview-show-suggestions') !== '0';
-showSugg.onchange = () => { localStorage.setItem('linkreview-show-suggestions', showSugg.checked ? '1' : '0'); render(); };
+showSugg.checked = localStorage.getItem('linkbridge-show-suggestions') !== '0';
+showSugg.onchange = () => { localStorage.setItem('linkbridge-show-suggestions', showSugg.checked ? '1' : '0'); render(); };
 const proposal = id => showSugg.checked ? D.proposals[id] : null;
 
 async function load() {
@@ -300,7 +300,7 @@ async function load() {
   if (!r.ok) { $('#rows').innerHTML = '<tr class="empty-row"><td colspan="5">' + t('The results could not be loaded. Check that the server is running.') + '</td></tr>'; return; }
   D = await r.json();
   $('#dataset').textContent = D.dataset;
-  document.title = `${t('Link review')}: ${D.dataset}`;
+  document.title = `${t('Linkbridge')}: ${D.dataset}`;
   const by = {};
   D.results.forEach(r => by[r.status] = (by[r.status] || 0) + 1);
   const open = D.results.filter(r => r.status !== 'ok').length;

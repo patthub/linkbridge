@@ -1,6 +1,9 @@
-# linkreview
+# linkbridge
 
-Check the Wikidata links of your data, see what needs fixing, and prepare the fixes for review.
+Connect your data to Wikidata: check existing links, find links for unlinked entities (with an LLM),
+review the proposals, create and edit Wikidata items, and export or send the fixes.
+
+Formerly `linkreview` (repository `wikidata-link-review`).
 
 Status: early. Evaluation, review and LLM-assisted linking work; LLM-assisted data entry for new
 Wikidata items comes next. Fixes are exported for a human (QuickStatements, CSV), or sent to Wikidata
@@ -9,8 +12,8 @@ from the review page with the reviewer's own Wikimedia account, after a preview 
 ## Evaluate a CSV file
 
 ```bash
-export LINKREVIEW_CONTACT="you@example.org"        # Wikimedia asks for a contact in the User-Agent
-python -m linkreview evaluate entities.csv -o out/ --limit 50
+export LINKBRIDGE_CONTACT="you@example.org"        # Wikimedia asks for a contact in the User-Agent
+python -m linkbridge evaluate entities.csv -o out/ --limit 50
 ```
 
 Input columns (use `--map name=Title,qid=wikidata` for other header names; `,` `;` or tab separated):
@@ -22,7 +25,7 @@ Input columns (use `--map name=Title,qid=wikidata` for other header names; `,` `
 | `birth_year`, `death_year` (person), `start_year` (periodical) | optional years, compared with ±1 year tolerance |
 | `context`, `record_url`, `lang` | optional, for review and the LLM step |
 
-Entity types, their expected Wikidata classes and identifiers are in `linkreview/types.toml` (`person`, `periodical`).
+Entity types, their expected Wikidata classes and identifiers are in `linkbridge/types.toml` (`person`, `periodical`).
 
 Output: `out/results.csv` (one row per entity) and `out/summary.json`. Status per entity, most severe first:
 
@@ -42,8 +45,8 @@ Output: `out/results.csv` (one row per entity) and `out/summary.json`. Status pe
 ## Review the results
 
 ```bash
-python -m linkreview serve out/          # http://127.0.0.1:8765/
-python -m linkreview export out/         # or the export links on the page
+python -m linkbridge serve out/          # http://127.0.0.1:8765/
+python -m linkbridge export out/         # or the export links on the page
 ```
 
 The review page is a worklist: one row per entity that needs review, most severe first, with what the
@@ -71,8 +74,8 @@ reviewers needs accounts and is planned.
 ## Linking with an LLM (optional)
 
 ```bash
-python -m linkreview link out/ --limit 10     # proposals for entities that need review
-python -m linkreview score out/               # proposals vs. decisions made so far
+python -m linkbridge link out/ --limit 10     # proposals for entities that need review
+python -m linkbridge score out/               # proposals vs. decisions made so far
 ```
 
 For each entity the linker collects Wikidata candidates (the current link and its redirect target, items
@@ -125,7 +128,7 @@ Account (environment variables only; nothing is stored on disk):
   `WIKIMEDIA_ACCESS_TOKEN` to its access token, or `WIKIMEDIA_ACCESS_TOKEN_FILE` to a file holding it
   (outside any repository, `chmod 600`; the server refuses a file others can read).
 - Several reviewers: register a consumer for others (reviewed by Wikimedia OAuth admins), with
-  "Client is confidential", callback `http://localhost:8765/auth/callback` (or `LINKREVIEW_CALLBACK`),
+  "Client is confidential", callback `http://localhost:8765/auth/callback` (or `LINKBRIDGE_CALLBACK`),
   grants "Edit existing pages" and "Create, edit, and move pages"; set `WIKIMEDIA_CLIENT_ID` and
   `WIKIMEDIA_CLIENT_SECRET`. The page shows "Log in with Wikimedia".
 
@@ -133,12 +136,12 @@ The account must be exempt from CAPTCHA, which the API cannot answer: on Wikidat
 50 edits) or the `confirmed` right from an administrator; on test.wikidata.org 4 days and 10 edits. Otherwise
 Wikidata refuses each edit with "Incorrect or missing CAPTCHA".
 
-Target: `LINKREVIEW_WIKI=test` (default, test.wikidata.org) or `LINKREVIEW_WIKI=wikidata`. Property and item
+Target: `LINKBRIDGE_WIKI=test` (default, test.wikidata.org) or `LINKBRIDGE_WIKI=wikidata`. Property and item
 ids on test.wikidata.org differ from Wikidata, so there only labels and descriptions of new items are sent.
 
 ```bash
-WIKIMEDIA_ACCESS_TOKEN=... python -m linkreview serve out/        # test.wikidata.org
-LINKREVIEW_WIKI=wikidata WIKIMEDIA_ACCESS_TOKEN=... python -m linkreview serve out/
+WIKIMEDIA_ACCESS_TOKEN=... python -m linkbridge serve out/        # test.wikidata.org
+LINKBRIDGE_WIKI=wikidata WIKIMEDIA_ACCESS_TOKEN=... python -m linkbridge serve out/
 ```
 
 ### Editing an existing item
@@ -160,7 +163,7 @@ Relink decisions add the entity's identifiers to the new item; statements the it
 
 ## LLM configuration
 
-`linkreview/llm.py` connects any model: local (Ollama, LM Studio, llama.cpp, vLLM), Hugging Face Inference
+`linkbridge/llm.py` connects any model: local (Ollama, LM Studio, llama.cpp, vLLM), Hugging Face Inference
 Providers, OpenAI-compatible services, Anthropic. Configuration: `config/llm.example.toml`.
 
 ## Tests

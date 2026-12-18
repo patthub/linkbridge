@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from linkreview import llm
+from linkbridge import llm
 
 with tempfile.TemporaryDirectory() as d:
     f = Path(d) / 'llm.toml'
