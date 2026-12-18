@@ -155,3 +155,11 @@ with tempfile.TemporaryDirectory() as out:
         assert err.code == 400
     srv.shutdown()
 print('ok')
+
+assert wikiedit.error_text({'code': 'failed-save', 'info': 'The save has failed.', 'messages': [
+    {'name': 'wikibase-error-x', 'parameters': [], 'html': {'*': 'Edit conflict on <b>Q9</b>.'}}]}) == 'The save has failed. [failed-save]: Edit conflict on Q9.'
+assert wikiedit.error_text({'code': 'failed-save', 'info': 'The save has failed.', 'messages': [
+    {'name': 'x', 'parameters': [], 'html': 'Blocked by <i>filter</i>.'}, 'plain']}) == 'The save has failed. [failed-save]: Blocked by filter.; plain'
+assert 'autoconfirmed' in wikiedit.error_text({'code': 'failed-save', 'info': 'The save has failed.', 'messages': [{'html': 'Incorrect or missing CAPTCHA.'}]})
+assert wikiedit.error_text({'code': 'badtoken', 'info': 'Invalid CSRF token.'}) == 'Invalid CSRF token. [badtoken]'
+print('ok')

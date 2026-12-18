@@ -121,6 +121,23 @@ def username(token, http=_http):
     return http(META + 'resource/profile', token=token)['username']
 
 
+def error_text(err):
+    """API error -> text with the code and the underlying messages ("The save has failed." alone says nothing)."""
+    out = f"{err.get('info') or ''} [{err.get('code', '')}]".strip()
+    def text(m):   # formatversion 2: html is a string; formatversion 1: {'*': html}
+        if isinstance(m, str):
+            return m
+        h = m.get('html')
+        return (h.get('*') if isinstance(h, dict) else h) or m.get('text') or ' '.join([m.get('name', ''), *map(str, m.get('parameters', []))])
+    details = [text(m) for m in err.get('messages', [])]
+    details = [re.sub(r'<[^>]+>', '', d).strip() for d in details if d]
+    out += ': ' + '; '.join(dict.fromkeys(details)) if details else ''
+    if 'captcha' in out.lower():   # new accounts: Wikimedia asks for a CAPTCHA, which the API cannot answer
+        out += (' The account must not need a CAPTCHA: on Wikidata it needs the autoconfirmed status (4 days and 50 edits)'
+                ' or the "confirmed" right from an administrator; on test.wikidata.org 4 days and 10 edits.')
+    return out
+
+
 class Api:
     def __init__(self, site, token, http=_http, sleep=time.sleep):
         self.site, self.url, self.token, self.http, self.sleep = site, site + '/w/api.php', token, http, sleep
@@ -134,7 +151,7 @@ class Api:
                 self.sleep(5 * (i + 1))
                 continue
             if err:
-                raise RuntimeError(err.get('info') or err.get('code'))
+                raise RuntimeError(error_text(err))
             return j
         raise RuntimeError('Wikidata is lagging; try again later')
 
