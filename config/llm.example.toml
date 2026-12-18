@@ -1,6 +1,6 @@
 # LLM configuration. Copy to config/llm.toml (git-ignored) or set the same values as environment variables
 # (LLM_PROVIDER, LLM_MODEL, LLM_BASE_URL, LLM_API_KEY_ENV, LLM_MAX_TOKENS, LLM_TEMPERATURE, LLM_TIMEOUT).
-# Presets: python -m linkreview.llm providers. Check: python -m linkreview.llm check
+# Presets: python -m linkbridge.llm providers. Check: python -m linkbridge.llm check
 
 [llm]
 # Local model (Ollama: `ollama pull llama3.1`, server on localhost:11434)

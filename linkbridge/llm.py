@@ -11,9 +11,9 @@ Configuration, first match wins:
   3. the provider preset (base URL, name of the key variable)
 API keys are read only from the environment variable named by api_key_env; they are never stored in a file here.
 
-    python -m linkreview.llm providers      # presets
-    python -m linkreview.llm status         # active configuration (without the key)
-    python -m linkreview.llm check          # one short request to the configured model
+    python -m linkbridge.llm providers      # presets
+    python -m linkbridge.llm status         # active configuration (without the key)
+    python -m linkbridge.llm check          # one short request to the configured model
 """
 import json, os, sys, time, tomllib, urllib.error, urllib.request
 from pathlib import Path

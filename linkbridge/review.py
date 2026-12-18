@@ -191,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
     def session(self):
         """(token, username) of the reviewer, or (None, None). An owner-only token stands for its owner."""
         c = SimpleCookie(self.headers.get('Cookie', ''))
-        s = SESSIONS.get(c['lr_session'].value) if 'lr_session' in c else None
+        s = SESSIONS.get(c['lb_session'].value) if 'lb_session' in c else None
         if s:
             return s['token'], s['user']
         if self.cfg['owner_token']:
@@ -265,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
                 SESSIONS[sid] = {'token': token, 'user': wikiedit.username(token)}
             except Exception as e:
                 return self.send(502, {'error': f'login failed: {e}'})
-            return self.redirect('/', f'lr_session={sid}; HttpOnly; SameSite=Lax; Path=/')
+            return self.redirect('/', f'lb_session={sid}; HttpOnly; SameSite=Lax; Path=/')
         if u.path == '/api/search':
             ids = [tuple(p.split(':', 1)) for p in q.get('ids', '').split(',') if re.fullmatch(r'P\d+:[^\s:]+', p)]
             try:
@@ -297,8 +297,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {'error': err}) if err else self.send(200, d)
         if self.path == '/auth/logout':
             c = SimpleCookie(self.headers.get('Cookie', ''))
-            if 'lr_session' in c:
-                SESSIONS.pop(c['lr_session'].value, None)
+            if 'lb_session' in c:
+                SESSIONS.pop(c['lb_session'].value, None)
             return self.send(200, {})
         if self.path in ('/api/wikidata/preview', '/api/wikidata/send'):
             site = self.cfg['site']
@@ -385,7 +385,7 @@ class Handler(BaseHTTPRequestHandler):
 def serve(out_dir, types, host='127.0.0.1', port=8765):
     # ponytail: no accounts of our own; bind to localhost only. Wikimedia login only for writing to Wikidata.
     if not (Path(out_dir) / 'results.json').exists():
-        raise SystemExit(f'{out_dir}/results.json not found: run "python -m linkreview evaluate" first')
+        raise SystemExit(f'{out_dir}/results.json not found: run "python -m linkbridge evaluate" first')
     Handler.out_dir, Handler.types, Handler.cfg = out_dir, types, wikiedit.config(port)
     server = ThreadingHTTPServer((host, port), Handler)
     print(f'review page: http://{host}:{port}/  (Ctrl+C to stop)')

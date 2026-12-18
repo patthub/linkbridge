@@ -1,9 +1,9 @@
-"""Offline test of linkreview.linker with fake Wikidata and a fake model. Run: python tests/test_linker.py"""
+"""Offline test of linkbridge.linker with fake Wikidata and a fake model. Run: python tests/test_linker.py"""
 import json, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from linkreview import core, linker, review
+from linkbridge import core, linker, review
 
 W = 'http://www.wikidata.org/entity/'
 types = core.load_types()

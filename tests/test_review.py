@@ -1,9 +1,9 @@
-"""Offline test of linkreview.review: decisions, exports, search, HTTP routes. Run: python tests/test_review.py"""
+"""Offline test of linkbridge.review: decisions, exports, search, HTTP routes. Run: python tests/test_review.py"""
 import json, sys, tempfile, threading, urllib.error, urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from linkreview import core, review
+from linkbridge import core, review
 
 types = core.load_types()
 R = [  # results.json as written by evaluate
@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory() as d:
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f'http://127.0.0.1:{srv.server_port}'
     get = lambda p: urllib.request.urlopen(base + p).read().decode()
-    assert '<title>Link review</title>' in get('/')
+    assert '<title>Linkbridge</title>' in get('/')
     data = json.loads(get('/api/data'))
     assert len(data['results']) == 3 and data['decisions']['p1']['action'] == 'keep' and data['types']['person']['name_order'] == 'last_first'
     assert json.loads(get('/api/search?q=Akcent&ids=P236:1,bad'))[0]['label'] == 'Akcent'

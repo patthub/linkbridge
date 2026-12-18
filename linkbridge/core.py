@@ -54,8 +54,8 @@ def read_entities(path, types, mapping=None, default_type=None):
 
 
 def user_agent():
-    contact = os.environ.get('LINKREVIEW_CONTACT', '')
-    return f'linkreview/0.1 ({contact or "contact not set: LINKREVIEW_CONTACT"})'
+    contact = os.environ.get('LINKBRIDGE_CONTACT', '')
+    return f'linkbridge/0.1 ({contact or "contact not set: LINKBRIDGE_CONTACT"})'
 
 
 def sparql(query, timeout=120, attempts=4):

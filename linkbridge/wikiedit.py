@@ -5,10 +5,10 @@ CREATE blocks make new items, lines on an existing QID add statements to it. Not
 confirmed in the review page; every attempt is appended to OUT_DIR/edits.jsonl.
 
 Configuration (environment only; tokens and secrets are never written to disk):
-  LINKREVIEW_WIKI           test (default: test.wikidata.org) or wikidata (www.wikidata.org)
+  LINKBRIDGE_WIKI           test (default: test.wikidata.org) or wikidata (www.wikidata.org)
   WIKIMEDIA_CLIENT_ID       OAuth 2.0 consumer registered on meta.wikimedia.org (confidential client)
   WIKIMEDIA_CLIENT_SECRET
-  LINKREVIEW_CALLBACK       callback registered with the consumer, default http://localhost:PORT/auth/callback
+  LINKBRIDGE_CALLBACK       callback registered with the consumer, default http://localhost:PORT/auth/callback
   WIKIMEDIA_ACCESS_TOKEN    instead of the login flow: access token of an owner-only consumer (one person, testing)
   WIKIMEDIA_ACCESS_TOKEN_FILE  the same, read from a file (keep it outside any repository, readable only by you)
 
@@ -21,16 +21,16 @@ from . import core
 
 WIKIS = {'test': 'https://test.wikidata.org', 'wikidata': 'https://www.wikidata.org'}
 META = 'https://meta.wikimedia.org/w/rest.php/oauth2/'
-SUMMARY = 'linkreview: reviewed decision ({id})'
+SUMMARY = 'linkbridge: reviewed decision ({id})'
 
 
 def config(port=8765):
-    wiki = os.environ.get('LINKREVIEW_WIKI', 'test')
+    wiki = os.environ.get('LINKBRIDGE_WIKI', 'test')
     if wiki not in WIKIS:
-        raise SystemExit(f'LINKREVIEW_WIKI must be one of {", ".join(WIKIS)}')
+        raise SystemExit(f'LINKBRIDGE_WIKI must be one of {", ".join(WIKIS)}')
     return {'wiki': wiki, 'site': WIKIS[wiki], 'client_id': os.environ.get('WIKIMEDIA_CLIENT_ID', ''),
             'client_secret': os.environ.get('WIKIMEDIA_CLIENT_SECRET', ''),
-            'callback': os.environ.get('LINKREVIEW_CALLBACK', f'http://localhost:{port}/auth/callback'),
+            'callback': os.environ.get('LINKBRIDGE_CALLBACK', f'http://localhost:{port}/auth/callback'),
             'owner_token': os.environ.get('WIKIMEDIA_ACCESS_TOKEN', '') or _read(os.environ.get('WIKIMEDIA_ACCESS_TOKEN_FILE', ''))}
 
 
@@ -347,7 +347,7 @@ def send_item(out_dir, qid, changes, baserevid, api, user, wiki, entity_id='', t
     try:
         data = changes_data(get_item(api.site, qid, api.http), changes, today)
         api.call({'action': 'wbeditentity', 'id': qid, 'data': json.dumps(data, ensure_ascii=False), 'baserevid': baserevid,
-                  'token': api.csrf(), 'summary': f'linkreview: edit from review' + (f' ({entity_id})' if entity_id else '')}, post=True)
+                  'token': api.csrf(), 'summary': f'linkbridge: edit from review' + (f' ({entity_id})' if entity_id else '')}, post=True)
         entry.update(ok=True, edited=[qid])
     except Exception as err:
         entry.update(ok=False, error=str(err))
